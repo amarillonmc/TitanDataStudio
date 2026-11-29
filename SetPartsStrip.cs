@@ -59,7 +59,7 @@ namespace TitanDataStudio
             var serverLinks=work.Get("ItemSetType",lang,true);
             var ids=SetMembership.MemberIds(clientLinks,serverLinks,id).OrderBy(i=>i).ToArray();
             var clientItems=work.Get("Item",lang);var serverItems=work.Get("Item",lang,true);
-            title.Text="套装部件  ·  "+ids.Length+" 件";choose.Enabled=true;
+            title.Text=UiText.Get("套装部件  ·  ")+ids.Length+UiText.Get(" 件");choose.Enabled=true;
             var tiles=new List<Button>();
             pieces.SuspendLayout();
             try
@@ -72,7 +72,7 @@ namespace TitanDataStudio
                     if(name=="" && serverItems.Rows.TryGetValue(itemId,out row))name=Catalog.Title(row);
                     string number=itemId/512+"/"+itemId%512;
                     var tile=new Button {
-                        Tag=itemId, Text=(name==""?"物品":name)+Environment.NewLine+number,
+                        Tag=itemId, Text=(name==""?UiText.Get("物品"):name)+Environment.NewLine+number,
                         UseMnemonic=false, AutoEllipsis=true, TextAlign=ContentAlignment.MiddleLeft,
                         TextImageRelation=TextImageRelation.ImageBeforeText, ImageAlign=ContentAlignment.MiddleLeft,
                         Width=142, Height=46, Margin=new Padding(0,0,4,0), FlatStyle=FlatStyle.Flat
@@ -84,7 +84,7 @@ namespace TitanDataStudio
                 }
                 if(ids.Length>tiles.Count)
                 {
-                    var more=new Button {Text="另 "+(ids.Length-tiles.Count)+" 件…",AutoSize=true};
+                    var more=new Button {Text=UiText.Get("另 ")+(ids.Length-tiles.Count)+UiText.Get(" 件…"),AutoSize=true};
                     more.Click+=(s,e)=>edit(null);pieces.Controls.Add(more);
                 }
             }

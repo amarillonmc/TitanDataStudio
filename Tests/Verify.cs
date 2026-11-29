@@ -31,6 +31,7 @@ namespace TitanDataStudio
             {
                 string liveClient = args[0], liveServer = args[1], scratch = args[2];
                 var settings = new Settings(args[3]);
+                VerifyInterfacePreference(scratch);
                 string client = Path.Combine(scratch, "Client"), server = Path.Combine(scratch, "Server");
                 settings.Set("ClientRoot", client);
                 settings.Set("ServerRoot", server);
@@ -70,6 +71,23 @@ namespace TitanDataStudio
         {
             Directory.CreateDirectory(Path.GetDirectoryName(dest));
             File.Copy(source, dest);
+        }
+
+        private static void VerifyInterfacePreference(string scratch)
+        {
+            var path=Path.Combine(scratch,"interface.ini");
+            const string original="# 本地路径\nClientRoot=..\\测试\nLanguage=Chn\nCodePage.Chn=936\nFutureKey=keep\n";
+            var utf8=new UTF8Encoding(true);
+            File.WriteAllText(path,original,utf8);
+            var settings=new Settings(path);
+            Require(!settings.EnglishInterface,"Existing INIs should open in Chinese.");
+            foreach(bool english in new[]{true,false,true}) {
+                settings.SaveInterfaceLanguage(english);
+                string expected=original+"UILanguage="+(english?"en-US":"zh-CN")+"\n";
+                Require(File.ReadAllBytes(path).SequenceEqual(utf8.GetPreamble().Concat(utf8.GetBytes(expected))),
+                    "Changing the interface altered other settings or the encoding.");
+                Require(new Settings(path).EnglishInterface==english,"The interface setting did not survive reopening.");
+            }
         }
 
         private static string Changed(TableDoc table, int id, string key)
@@ -116,6 +134,13 @@ namespace TitanDataStudio
         private static void AssertFile(Func<string, TableDoc> load, string copy, string key, string scratch)
         {
             var d = load(copy);
+            var chinese=d.Fields.Select(f=>f.Label).ToArray();
+            UiText.English=true;
+            try {
+                foreach(var field in d.Fields)
+                    Require(!Regex.IsMatch(field.Label,@"[\u3400-\u9fff]"),"English field caption missing in "+d.Kind+": "+field.Label);
+            } finally { UiText.English=false; }
+            Require(d.Fields.Select(f=>f.Label).SequenceEqual(chinese),"Switching back changed field captions in "+d.Kind);
             Require(d.Rows.Count > 0, "Empty table: " + copy);
             Require(d.Encode().SequenceEqual(d.Original), "Round-trip changed bytes: " + copy);
             int id = d.Rows.First(p => p.Value.ContainsKey(key)).Key;

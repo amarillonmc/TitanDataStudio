@@ -24,7 +24,7 @@ namespace TitanDataStudio
         internal static List<Change> Prepare(string source, string target, string clientRoot)
         {
             if (!InModelDirectory(target,clientRoot) || !Path.GetExtension(target).Equals(".bmd",StringComparison.OrdinalIgnoreCase))
-                throw new InvalidDataException("请选择当前客户端 Data 下的 Item、Player、NPC 或 Monster 目录及 .bmd 文件名。");
+                throw new InvalidDataException(UiText.T("请选择当前客户端 Data 下的 Item、Player、NPC 或 Monster 目录及 .bmd 文件名。", "Choose a .bmd filename under Item, Player, NPC, or Monster in the current client's Data folder."));
             var model = AssetModel.Load(source);
             var result = new List<Change>();
             string srcDir = Path.GetDirectoryName(source), dstDir = Path.GetDirectoryName(target);
@@ -32,9 +32,9 @@ namespace TitanDataStudio
             foreach (string tex in model.Meshes.Select(m => m.Texture).Distinct(StringComparer.OrdinalIgnoreCase))
             {
                 if (String.IsNullOrWhiteSpace(tex) || Path.GetFileName(tex) != tex || tex.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
-                    throw new InvalidDataException("模型贴图名不能直接作为客户端文件名：" + tex);
+                    throw new InvalidDataException(UiText.T("模型贴图名不能直接作为客户端文件名：", "Invalid client filename for the model texture: ") + tex);
                 var resolved = AssetImages.TexturePath(srcDir, tex, clientRoot);
-                if (resolved == null) throw new FileNotFoundException("导入前请补齐引用的贴图：" + tex);
+                if (resolved == null) throw new FileNotFoundException(UiText.T("导入前请补齐引用的贴图：", "A referenced texture is missing. Add it before importing: ") + tex);
                 string ext = AssetImages.Packed(Path.GetExtension(tex));
                 string destination = Path.Combine(dstDir,Path.ChangeExtension(tex,ext));
                 CheckModelDestination(destination,clientRoot);
@@ -53,13 +53,13 @@ namespace TitanDataStudio
             // beyond the configured client. The chosen client root itself may be a mount.
             string boundary = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar);
             string at = Path.GetFullPath(file);
-            if (!InModelDirectory(at,root)) throw new IOException("目标文件在客户端模型目录之外：" + at);
+            if (!InModelDirectory(at,root)) throw new IOException(UiText.T("目标文件在客户端模型目录之外：", "The destination is outside the client model folders: ") + at);
             while (!at.Equals(boundary,StringComparison.OrdinalIgnoreCase))
             {
                 if ((File.Exists(at) || Directory.Exists(at)) && (File.GetAttributes(at) & FileAttributes.ReparsePoint) != 0)
-                    throw new IOException("模型导入目标包含文件系统重定向：" + at);
+                    throw new IOException(UiText.T("模型导入目标包含文件系统重定向：", "The model import destination contains a redirected folder or file: ") + at);
                 at = Path.GetDirectoryName(at);
-                if (at == null) throw new IOException("无法确定客户端目录边界。");
+                if (at == null) throw new IOException(UiText.T("无法确定客户端目录边界。", "Could not resolve the client folder."));
             }
         }
 
@@ -68,7 +68,7 @@ namespace TitanDataStudio
             var duplicate = changes.FirstOrDefault(c => c.Path.Equals(destination,StringComparison.OrdinalIgnoreCase));
             if (duplicate != null)
             {
-                if (!duplicate.Bytes.SequenceEqual(bytes)) throw new IOException("两个资源使用了同一目标文件名：" + destination);
+                if (!duplicate.Bytes.SequenceEqual(bytes)) throw new IOException(UiText.T("两个资源使用了同一目标文件名：", "Two assets have the same destination filename: ") + destination);
                 return;
             }
             var original = File.Exists(destination) ? File.ReadAllBytes(destination) : null;
@@ -95,19 +95,19 @@ namespace TitanDataStudio
                     if (c.Before == null) File.Move(c.Temp,c.Path);
                     else
                     {
-                        if (!File.ReadAllBytes(c.Path).SequenceEqual(c.Before)) throw new IOException("资源已被其他程序修改：" + c.Path);
+                        if (!File.ReadAllBytes(c.Path).SequenceEqual(c.Before)) throw new IOException(UiText.T("资源已被其他程序修改：", "Another program changed the asset: ") + c.Path);
                         File.Replace(c.Temp,c.Path,c.Backup);
                     }
                     c.Done = true;
                     if (c.Before != null && !File.ReadAllBytes(c.Backup).SequenceEqual(c.Before))
-                        throw new IOException("写入时资源已变化：" + c.Path);
+                        throw new IOException(UiText.T("写入时资源已变化：", "The asset changed while it was being saved: ") + c.Path);
                 }
             }
             catch
             {
                 foreach (var c in Enumerable.Reverse(changes).Where(item => item.Done))
                 {
-                    if (!File.ReadAllBytes(c.Path).SequenceEqual(c.Bytes)) throw new IOException("回滚期间检测到外部修改，请核对：" + c.Path + "，备份：" + c.Backup);
+                    if (!File.ReadAllBytes(c.Path).SequenceEqual(c.Bytes)) throw new IOException(UiText.T("回滚期间检测到外部修改，请核对：", "Another program changed the file during rollback. Check: ") + c.Path + UiText.T("，备份：", ". Backup: ") + c.Backup);
                     if (c.Before == null) File.Delete(c.Path);
                     else File.Replace(c.Backup,c.Path,null);
                 }

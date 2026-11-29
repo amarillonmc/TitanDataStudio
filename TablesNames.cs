@@ -26,7 +26,7 @@ namespace TitanDataStudio
                 default: throw new ArgumentException(kind);
             }
             Original=File.ReadAllBytes(path);
-            if(Original.Length!=size*slots) throw new InvalidDataException(kind+" 的记录尺寸不符。");
+            if(Original.Length!=size*slots) throw new InvalidDataException(kind+UiText.Get(" 的记录尺寸不符。"));
             decoded=(byte[])Original.Clone();
             if(kind=="JewelOfHarmonySmelt") Bmd104.Xor(decoded,0,decoded.Length);
             else for(int p=0;p<decoded.Length;p+=size) Bmd104.Xor(decoded,p,size);
@@ -42,17 +42,17 @@ namespace TitanDataStudio
         }
 
         public override Dictionary<string,string> NewRow(int id)
-        { throw new InvalidOperationException("此表可翻译已有方案的名称。"); }
+        { throw new InvalidOperationException(UiText.Get("此表可翻译已有方案的名称。")); }
 
         public override void ValidateRow(int id,Dictionary<string,string> row)
         {
-            if(!loaded.ContainsKey(id) || string.IsNullOrEmpty(row["Name"])) throw new InvalidDataException("现有方案必须保留名称。");
+            if(!loaded.ContainsKey(id) || string.IsNullOrEmpty(row["Name"])) throw new InvalidDataException(UiText.Get("现有方案必须保留名称。"));
             if(row["Name"]!=loaded[id]) LocalText.Bytes(Encoding,row["Name"],width-1,Kind+" #"+id);
         }
 
         public override byte[] Encode()
         {
-            if(Rows.Count!=loaded.Count)throw new InvalidDataException("无法改变翻译表的记录数。");
+            if(Rows.Count!=loaded.Count)throw new InvalidDataException(UiText.Get("无法改变翻译表的记录数。"));
             var bytes=(byte[])Original.Clone();
             foreach(var pair in Rows)
             {

@@ -37,7 +37,7 @@ namespace TitanDataStudio
                             texture = new Texture {Width=bitmap.Width, Height=bitmap.Height, Pixels=AssetImages.Pixels(bitmap)};
                     }
                     catch (Exception e) when (e is ArgumentException || e is IOException || e is OutOfMemoryException)
-                    { Missing.Add(mesh.Texture + "（贴图解码失败）"); }
+                    { Missing.Add(mesh.Texture + UiText.T("（贴图解码失败）", " (texture decoding failed)")); }
                 }
                 else Missing.Add(mesh.Texture);
                 textures.Add(mesh.Texture, texture);

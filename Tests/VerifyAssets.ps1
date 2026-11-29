@@ -11,7 +11,7 @@ $refs = Join-Path ${env:ProgramFiles(x86)} 'Reference Assemblies/Microsoft/Frame
 $libraries = foreach ($a in 'mscorlib','System','System.Core','System.Drawing','System.Windows.Forms','System.Numerics') {
     '/reference:' + (Join-Path $refs ($a + '.dll'))
 }
-$sources = (Get-ChildItem -LiteralPath $repo -Filter 'Assets*.cs' -File).FullName
+$sources = @((Get-ChildItem -LiteralPath $repo -Filter 'Assets*.cs' -File).FullName) + (Join-Path $repo 'UiText.cs')
 $tempRoot = [IO.Path]::GetFullPath([IO.Path]::GetTempPath())
 $leaf = 'TitanDataStudio-assets-' + [Guid]::NewGuid().ToString('N')
 $folder = [IO.Directory]::CreateDirectory((Join-Path $tempRoot $leaf)).FullName

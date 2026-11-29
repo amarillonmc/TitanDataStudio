@@ -8,7 +8,9 @@ namespace TitanDataStudio
 {
     public sealed class Field
     {
-        public string Key, Label;
+        public string Key;
+        string sourceLabel;
+        public string Label { get { return UiText.SchemaLabel(sourceLabel); } set { sourceLabel=value; } }
         public bool IsText;
         public Field(string key, string label, bool isText = false) { Key = key; Label = label; IsText = isText; }
     }
@@ -82,6 +84,32 @@ namespace TitanDataStudio
         }
         internal string Get(string key,string fallback="") { string v; return values.TryGetValue(key,out v)?v:fallback; }
         internal void Set(string key,string value) { values[key]=value; }
+        internal bool EnglishInterface {
+            get {
+                string ui=Get("UILanguage","zh-CN");
+                return ui.Equals("en",StringComparison.OrdinalIgnoreCase)||ui.StartsWith("en-",StringComparison.OrdinalIgnoreCase)||
+                    ui.Equals("English",StringComparison.OrdinalIgnoreCase);
+            }
+        }
+        internal void SaveInterfaceLanguage(bool english)
+        {
+            string value=english?"en-US":"zh-CN";
+            byte[] before=File.Exists(FilePath)?File.ReadAllBytes(FilePath):new byte[0];
+            bool bom=before.Length>=3 && before[0]==239 && before[1]==187 && before[2]==191;
+            string original=Encoding.UTF8.GetString(before,bom?3:0,before.Length-(bom?3:0));
+            var pattern=new System.Text.RegularExpressions.Regex(@"^[ \t]*UILanguage[ \t]*=[^\r\n]*",
+                System.Text.RegularExpressions.RegexOptions.Multiline|System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            string eol=original.Contains("\r\n")?"\r\n":original.Contains("\n")?"\n":Environment.NewLine;
+            string entry="UILanguage="+value;
+            string updated=pattern.IsMatch(original)?pattern.Replace(original,entry):
+                original+((original.Length>0&&!original.EndsWith("\n"))?eol:"")+entry+eol;
+            string tmp=FilePath+"."+Guid.NewGuid().ToString("N")+".tmp";
+            try {
+                File.WriteAllText(tmp,updated,new UTF8Encoding(bom));
+                if(File.Exists(FilePath))File.Replace(tmp,FilePath,null);else File.Move(tmp,FilePath);
+                Set("UILanguage",value);
+            } finally {if(File.Exists(tmp))File.Delete(tmp);}
+        }
         internal string Root(string key)
         {
             var value=Get(key);

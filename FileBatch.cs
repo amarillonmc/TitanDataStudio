@@ -35,7 +35,7 @@ namespace TitanDataStudio
                 try
                 {
                     try {acquired=m.WaitOne(5000);} catch(AbandonedMutexException){acquired=true;}
-                    if(!acquired) throw new IOException("另一个编辑器正在保存，请稍后重试。");
+                    if(!acquired) throw new IOException(UiText.Get("另一个编辑器正在保存，请稍后重试。"));
                     work();
                 }
                 finally {if(acquired)m.ReleaseMutex();}
@@ -64,7 +64,7 @@ namespace TitanDataStudio
                     string current=Hash(File.ReadAllBytes(e.Path));
                     if(current==e.After) File.Replace(e.Backup,e.Path,null);
                     else if(current==e.Before && Hash(File.ReadAllBytes(e.Backup))==e.Before) File.Delete(e.Backup);
-                    else throw new IOException("恢复期间发现外部更改，请核对 "+e.Path+" 与备份 "+e.Backup+"。记录："+manifest);
+                    else throw new IOException(UiText.Get("恢复期间发现外部更改，请核对 ")+e.Path+UiText.Get(" 与备份 ")+e.Backup+UiText.Get("。记录：")+manifest);
                 }
                 if(File.Exists(e.Temp)) File.Delete(e.Temp);
             }
@@ -77,7 +77,7 @@ namespace TitanDataStudio
                 var changes=new Dictionary<TableDoc,byte[]>();
                 foreach(var d in docs)
                 {
-                    if(!File.ReadAllBytes(d.Path).SequenceEqual(d.Original)) throw new IOException("文件已由其他程序修改，请重新载入："+d.Path);
+                    if(!File.ReadAllBytes(d.Path).SequenceEqual(d.Original)) throw new IOException(UiText.Get("文件已由其他程序修改，请重新载入：")+d.Path);
                     var next=d.Encode();if(!next.SequenceEqual(d.Original)) changes.Add(d,next);
                 }
                 if(changes.Count==0)return;
@@ -106,7 +106,7 @@ namespace TitanDataStudio
                     foreach(var e in entries)
                     {
                         File.Replace(e.Temp,e.Path,e.Backup);
-                        if(Hash(File.ReadAllBytes(e.Backup))!=e.Before) throw new IOException("保存时文件发生变化："+e.Path);
+                        if(Hash(File.ReadAllBytes(e.Backup))!=e.Before) throw new IOException(UiText.Get("保存时文件发生变化：")+e.Path);
                     }
                     File.Move(manifest,Path.Combine(folder,"saved.xml"));
                 }

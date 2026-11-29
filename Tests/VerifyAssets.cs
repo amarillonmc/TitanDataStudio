@@ -3,11 +3,70 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
+using System.Threading;
+using System.Windows.Forms;
 
 namespace TitanDataStudio
 {
     internal static class VerifyAssets
     {
+        [DllImport("user32.dll", CharSet=CharSet.Unicode, SetLastError=true)]
+        static extern IntPtr CreateDesktop(string name, IntPtr device, IntPtr mode, int flags, uint access, IntPtr security);
+        [DllImport("user32.dll", SetLastError=true)] static extern bool SetThreadDesktop(IntPtr desktop);
+        [DllImport("user32.dll")] static extern bool CloseDesktop(IntPtr desktop);
+
+        static IEnumerable<Control> Descendants(Control parent)
+        {
+            foreach (Control child in parent.Controls)
+            {
+                yield return child;
+                foreach (var nested in Descendants(child)) yield return nested;
+            }
+        }
+
+        static void CheckAssetLanguages(string client,string scratch,string source)
+        {
+            // Use a model with a user-supplied, non-English filename in both interface languages.
+            string model=Path.Combine(scratch,"模型-Test.bmd");
+            File.Copy(source,model);
+            string invalid=Path.Combine(scratch,"invalid.bmd");
+            File.WriteAllBytes(invalid,new byte[32]);
+            var desktop=CreateDesktop("TitanAssets-"+Guid.NewGuid().ToString("N"),IntPtr.Zero,IntPtr.Zero,0,0x1ff,IntPtr.Zero);
+            if(desktop==IntPtr.Zero)throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+            Exception failure=null;
+            var thread=new Thread(()=>{
+                try {
+                    if(!SetThreadDesktop(desktop))throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+                    foreach(bool english in new[]{true,false}){
+                        UiText.English=english;
+                        using(var form=new AssetWindow(client,model,0)){
+                            form.Show();Application.DoEvents();
+                            var controls=Descendants(form).ToList();
+                            Check(form.Visible && form.Text==(english?"Client Models and Images":"客户端模型与图片"),"Model window title");
+                            var status=controls.OfType<Label>().Single(l=>l.Text.Contains("模型-Test.bmd") && l.Text.Contains("BMD 0x"));
+                            Check(status.Text.Contains(english?"Triangles:":"三角面") && status.Text.Contains(english?"Bones:":"骨骼"),"Model summary");
+                            Check(controls.OfType<PictureBox>().Any(p=>p.Visible&&p.Image!=null),"Rendered model preview");
+                            Check(controls.OfType<Button>().Any(b=>b.Visible&&b.Text==(english?"Import to client…":"导入到客户端…")),"Import button");
+                            Check(controls.OfType<ComboBox>().Single().Items.Contains(english?"Monsters":"怪物 · Monster"),"Model category captions");
+                            var tabs=controls.OfType<TabControl>().Single();
+                            tabs.SelectedIndex=1;Application.DoEvents();
+                            Check(tabs.SelectedTab.Text==(english?"Image conversion":"图片转换"),"Image tab");
+                            Check(controls.OfType<Button>().Any(b=>b.Visible&&b.Text==(english?"Open image…":"打开图片…")),"Open image button");
+                            form.Close();
+                        }
+                        try {AssetModel.Load(invalid);throw new Exception("Invalid model unexpectedly accepted");}
+                        catch(InvalidDataException e){Check(e.Message==(english?"Missing BMD model signature.":"文件没有 BMD 模型标识。"),"Localized model error");}
+                    }
+                }catch(Exception e){failure=e;}
+            }){IsBackground=true};
+            bool previous=UiText.English;
+            try{
+                thread.SetApartmentState(ApartmentState.STA);thread.Start();
+                if(!thread.Join(TimeSpan.FromSeconds(20)))throw new TimeoutException("Asset language UI tests timed out");
+                if(failure!=null)throw new InvalidOperationException("Asset language UI",failure);
+            }finally{UiText.English=previous;CloseDesktop(desktop);}
+        }
         static void Check(bool valid, string message)
         {
             if (!valid) throw new InvalidDataException(message);
@@ -120,8 +179,8 @@ namespace TitanDataStudio
             File.Copy(source,missing);
             Check(new AssetScene(missing,loose).Missing.Count==2,"Missing textures were not listed.");
             ExpectIO(()=>AssetInstall.Prepare(missing,Path.Combine(loose,"Data","Item","x.bmd"),loose),"Import accepted a missing texture.");
-            using (var window=new AssetWindow(client,null,null)) window.CreateControl();
-            Console.WriteLine("Texture round trips, import rollback, idempotence, missing textures and WinForms construction passed.");
+            CheckAssetLanguages(client,scratch,source);
+            Console.WriteLine("Texture round trips, import rollback, missing textures and model/image windows in English and Chinese passed.");
         }
     }
 }

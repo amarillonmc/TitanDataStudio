@@ -21,7 +21,7 @@ namespace TitanDataStudio
             string path=server?ServerTables.Resolve(kind,Settings.Root("ServerRoot")):
                 Catalog.ClientPath(Settings.Root("ClientRoot"),lang,kind);
             if(string.IsNullOrEmpty(path) || !File.Exists(path)) throw new FileNotFoundException(
-                (server?"找不到服务端配置文件。":"找不到客户端文件。")+" "+path,path);
+                (server?UiText.Get("找不到服务端配置文件。"):UiText.Get("找不到客户端文件。"))+" "+path,path);
             TableDoc doc;
             if(open.TryGetValue(path,out doc)) return doc;
             doc=server?ServerTables.Load(kind,path,Settings.CodePage("Server")):Catalog.Load(kind,path,Settings.CodePage(lang));
@@ -52,7 +52,7 @@ namespace TitanDataStudio
         }
         internal SyncReport ConfirmMovePair(TableDoc source,TableDoc target,int id,bool texts)
         {
-            if(!SameNumberConflict(source,target,id))throw new InvalidOperationException("该移动编号的配对状态已改变。");
+            if(!SameNumberConflict(source,target,id))throw new InvalidOperationException(UiText.Get("该移动编号的配对状态已改变。"));
             var gates=originalGates[target];
             string previous,canonical;
             bool hadGate=gates.TryGetValue(id,out previous);
@@ -85,7 +85,7 @@ namespace TitanDataStudio
             {
                 if(!match.HasValue)
                 {
-                    if(dest.Rows.ContainsKey(id))throw new InvalidDataException("该编号已被另一个目的地占用，请先核对 Gate。");
+                    if(dest.Rows.ContainsKey(id))throw new InvalidDataException(UiText.Get("该编号已被另一个目的地占用，请先核对 Gate。"));
                     var newRow=dest.NewRow(id);
                     if(newRow.ContainsKey(key))
                     {
@@ -111,7 +111,7 @@ namespace TitanDataStudio
 
         internal static Dictionary<string,string> DraftNewRow(TableDoc doc,int id,int? template)
         {
-            if(doc.Rows.ContainsKey(id))throw new InvalidDataException("编号已存在："+doc.Path+" #"+id);
+            if(doc.Rows.ContainsKey(id))throw new InvalidDataException(UiText.Get("编号已存在：")+doc.Path+" #"+id);
             var row=doc.NewRow(id);
             if(template.HasValue)
                 foreach(var field in doc.Rows[template.Value])
@@ -146,7 +146,7 @@ namespace TitanDataStudio
             if(copyTooltip && kind=="Item")
             {
                 var tips=Get("ItemTooltip",lang);
-                if(tips.Rows.ContainsKey(id)) throw new InvalidDataException("新编号已经有提示模板 #"+id);
+                if(tips.Rows.ContainsKey(id)) throw new InvalidDataException(UiText.Get("新编号已经有提示模板 #")+id);
                 add(tips,clientTemplate.HasValue && tips.Rows.ContainsKey(clientTemplate.Value)?clientTemplate:null);
                 if(string.IsNullOrEmpty(staged.Last().Item2["Name"])) staged.Last().Item2["Name"]="#"+id;
             }
@@ -173,7 +173,7 @@ namespace TitanDataStudio
             internal void Skip(int id,string why) {Skipped++;Details.Add("#"+id+" "+why);}
             public override string ToString()
             {
-                return "更新 "+Rows+" 行、"+Fields+" 个字段，新增 "+Added+" 行，调整移动编号 "+Renumbered+" 个，跳过 "+Skipped+" 行。"+
+                return UiText.Get("更新 ")+Rows+UiText.Get(" 行、")+Fields+UiText.Get(" 个字段，新增 ")+Added+UiText.Get(" 行，调整移动编号 ")+Renumbered+UiText.Get(" 个，跳过 ")+Skipped+UiText.Get(" 行。")+
                     (Details.Count>0?Environment.NewLine+string.Join(Environment.NewLine,Details):"");
             }
         }
@@ -200,7 +200,7 @@ namespace TitanDataStudio
                                 .Select(p=>p.Key).Concat(planned.GroupBy(p=>p.Value).Where(g=>g.Count()>1)
                                 .SelectMany(g=>g.Select(p=>p.Key))).Distinct().ToArray();
                             if(blocked.Length==0)break;
-                            foreach(int id in blocked){planned.Remove(id);summary.Skip(id,"移动编号与其他目的地冲突");}
+                            foreach(int id in blocked){planned.Remove(id);summary.Skip(id,UiText.Get("移动编号与其他目的地冲突"));}
                         }
                         if(planned.Count==0)continue;
                         Renumber(target,planned);remaps.Add(Tuple.Create(target,planned));
@@ -241,7 +241,7 @@ namespace TitanDataStudio
                     Dictionary<string,string> to;
                     if(isNew)
                     {
-                        if(target.Rows.ContainsKey(destId)) {summary.Skip(id,"目标编号已用于其他 Gate");continue;}
+                        if(target.Rows.ContainsKey(destId)) {summary.Skip(id,UiText.Get("目标编号已用于其他 Gate"));continue;}
                         try {to=target.NewRow(destId);}
                         catch(Exception e) when(e is ArgumentException || e is InvalidDataException)
                         {summary.Skip(id,e.Message);continue;}

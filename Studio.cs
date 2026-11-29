@@ -16,6 +16,8 @@ namespace TitanDataStudio
         readonly ListView list=new ListView();
         readonly DataGridView grid=new DataGridView();
         readonly ComboBox language=new ComboBox(),scope=new ComboBox();
+        readonly ComboBox interfaceLanguage=new ComboBox { Name="interfaceLanguage",DropDownStyle=ComboBoxStyle.DropDownList,Width=100 };
+        readonly List<Action> refreshCaptions=new List<Action>();
         readonly TextBox search=new TextBox();
         readonly CheckBox textSync=new CheckBox();
         readonly ToolStripStatusLabel status=new ToolStripStatusLabel();
@@ -31,7 +33,7 @@ namespace TitanDataStudio
 
         internal Studio(Settings settings)
         {
-            cfg=settings;work=new Work(cfg);Text="Titan Data Studio · Mu76573";
+            cfg=settings;work=new Work(cfg);UiText.English=cfg.EnglishInterface;Text="Titan Data Studio · Mu76573";
             Font=new Font("Microsoft YaHei UI",9F);ClientSize=new Size(1240,750);MinimumSize=new Size(940,590);
             AutoScaleMode=AutoScaleMode.Dpi;StartPosition=FormStartPosition.CenterScreen;KeyPreview=true;
             var outer=new TableLayoutPanel{Dock=DockStyle.Fill,RowCount=4,ColumnCount=1,Margin=Padding.Empty,Padding=Padding.Empty};
@@ -42,9 +44,13 @@ namespace TitanDataStudio
             var title=new Label{Text="Titan Data Studio",ForeColor=Color.White,Font=new Font("Segoe UI Semibold",17F),Left=15,Top=8,AutoSize=true};
             var edition=new Label{Text="Mu76573   /   1.04D",ForeColor=Color.FromArgb(191,213,230),Left=231,Top=20,AutoSize=true};
             top.Controls.AddRange(new Control[]{title,edition});outer.Controls.Add(top,0,0);
+            var preferences=new FlowLayoutPanel {Dock=DockStyle.Right,Width=270,WrapContents=false,Padding=new Padding(0,12,0,0)};
+            var interfaceCaption=Caption("界面语言");interfaceCaption.ForeColor=Color.White;
+            preferences.Controls.Add(interfaceCaption);preferences.Controls.Add(interfaceLanguage);top.Controls.Add(preferences);
+            interfaceLanguage.Items.AddRange(new object[]{"简体中文","English"});interfaceLanguage.SelectedIndex=UiText.English?1:0;
             var nav=Bar();outer.Controls.Add(nav,0,1);
             ButtonOn(nav,"数据目录…",()=>Configure());
-            nav.Controls.Add(Caption("语言"));language.DropDownStyle=ComboBoxStyle.DropDownList;language.Width=88;nav.Controls.Add(language);
+            nav.Controls.Add(Caption("数据语言"));language.Name="dataLanguage";language.DropDownStyle=ComboBoxStyle.DropDownList;language.Width=88;nav.Controls.Add(language);
             ButtonOn(nav,"模型与图片…",()=>AssetTools.Open(this,cfg.Root("ClientRoot")));
             save=ButtonOn(nav,"保存全部",()=>Save());ButtonOn(nav,"重新载入",()=>Reload());
             hints.SetToolTip(save,"Ctrl+S · 保存所有待写入的客户端、服务端及语言文件");
@@ -99,6 +105,26 @@ namespace TitanDataStudio
             detail.Controls.Add(grid,0,2);
             var footer=new StatusStrip{Dock=DockStyle.Fill,SizingGrip=false};
             status.Spring=true;status.TextAlign=ContentAlignment.MiddleLeft;footer.Items.Add(status);outer.Controls.Add(footer,0,3);
+            CaptureCaptions(this);
+            CaptureNode(paired);CaptureNode(local);
+            foreach(ColumnHeader col in list.Columns)RegisterCaption(col.Text,v=>col.Text=v);
+            foreach(DataGridViewColumn col in grid.Columns)RegisterCaption(col.HeaderText,v=>col.HeaderText=v);
+            ApplyCaptions();
+            interfaceLanguage.SelectedIndexChanged+=(s,e)=>{
+                if(binding)return;
+                Run(()=>{
+                    try {
+                        EndEdit();
+                        bool english=interfaceLanguage.SelectedIndex==1;
+                        cfg.SaveInterfaceLanguage(english);UiText.English=english;
+                    } catch {
+                        binding=true;try{interfaceLanguage.SelectedIndex=UiText.English?1:0;}finally{binding=false;}
+                        throw;
+                    }
+                    int? selected=active==null?null:(int?)active.Id;
+                    SuspendLayout();try{ApplyCaptions();LoadTable(selected);}finally{ResumeLayout(true);}
+                });
+            };
 
             tree.AfterSelect+=(s,e)=>{if(e.Node.Tag!=null && !binding) Run(()=>{EndEdit();kind=(string)e.Node.Tag;binding=true;search.Clear();binding=false;LoadTable();});};
             language.SelectedIndexChanged+=(s,e)=>{if(!binding && language.SelectedItem!=null) Run(()=>{EndEdit();int? current=active==null?null:(int?)active.Id;lang=(string)language.SelectedItem;LoadTable(current);});};
@@ -113,7 +139,7 @@ namespace TitanDataStudio
                 if(key!="LevelBase" && !key.StartsWith("Line"))return;
                 int id;if(!int.TryParse(Convert.ToString(grid.Rows[e.RowIndex].Cells[1].Value),out id) || id<0)return;
                 string table=key=="LevelBase"?"ItemLevelTooltip":"ItemTooltipText";
-                Run(()=>{if(!work.Get(table,lang).Rows.ContainsKey(id))throw new InvalidDataException("找不到引用的记录 #"+id);OpenRecord(table,id);});
+                Run(()=>{if(!work.Get(table,lang).Rows.ContainsKey(id))throw new InvalidDataException(UiText.Get("找不到引用的记录 #")+id);OpenRecord(table,id);});
             };
             grid.DataError+=(s,e)=>{status.Text=e.Exception.Message;e.ThrowException=false;};
             FormClosing+=(s,e)=>{EndEdit();if(!ResolvePending())e.Cancel=true;};
@@ -125,6 +151,29 @@ namespace TitanDataStudio
         static FlowLayoutPanel Bar() { return new FlowLayoutPanel{Dock=DockStyle.Fill,WrapContents=false,
             AutoScroll=true,Padding=new Padding(4,3,0,0),Margin=Padding.Empty}; }
         static Label Caption(string text) {return new Label{Text=text,AutoSize=true,Margin=new Padding(5,5,5,0)};}
+        void RegisterCaption(string source,Action<string> apply)
+        {
+            if(UiText.Has(source))refreshCaptions.Add(()=>apply(UiText.Get(source)));
+        }
+        // Capture static designer text before records are bound. User-entered values and game
+        // names are rendered directly from their documents and never passed to the translator.
+        void CaptureCaptions(Control control)
+        {
+            if(control is Label || control is ButtonBase)RegisterCaption(control.Text,s=>control.Text=s);
+            string hint=hints.GetToolTip(control);RegisterCaption(hint,s=>hints.SetToolTip(control,s));
+            foreach(Control child in control.Controls)CaptureCaptions(child);
+        }
+        void CaptureNode(TreeNode node)
+        {
+            RegisterCaption(node.Text,s=>node.Text=s);
+            foreach(TreeNode child in node.Nodes)CaptureNode(child);
+        }
+        void ApplyCaptions()
+        {
+            foreach(Action apply in refreshCaptions)apply();
+            int selected=scope.SelectedIndex;
+            scope.Items[0]=UiText.Get("选中记录");scope.Items[1]=UiText.Get("当前全表");scope.SelectedIndex=selected;
+        }
         Button ButtonOn(Control bar,string text,Action action)
         {
             var b=new Button{Text=text,AutoSize=true,Height=28,AutoSizeMode=AutoSizeMode.GrowAndShrink,Margin=new Padding(3,0,3,0),Padding=new Padding(4,0,4,0)};
@@ -139,7 +188,7 @@ namespace TitanDataStudio
             if(binding || !grid.IsCurrentCellInEditMode || grid.CurrentCell==null)return;
             var cell=grid.CurrentCell;
             var entry=active;
-            if(!grid.EndEdit())throw new InvalidOperationException("当前单元格无法提交。");
+            if(!grid.EndEdit())throw new InvalidOperationException(UiText.Get("当前单元格无法提交。"));
             // WinForms can commit EditOnEnter cells without raising CellEndEdit.
             // Applying the committed value is idempotent if the event already fired.
             if(active==entry && cell.RowIndex>=0 && cell.ColumnIndex>0)ApplyCell(cell.RowIndex,cell.ColumnIndex);
@@ -147,7 +196,7 @@ namespace TitanDataStudio
         bool ResolvePending()
         {
             if(!work.Dirty)return true;
-            var r=MessageBox.Show(this,"保存待写入的 "+work.FileCount+" 个文件？","尚有修改",MessageBoxButtons.YesNoCancel,MessageBoxIcon.Question);
+            var r=MessageBox.Show(this,UiText.Get("保存待写入的 ")+work.FileCount+UiText.Get(" 个文件？"),UiText.Get("尚有修改"),MessageBoxButtons.YesNoCancel,MessageBoxIcon.Question);
             if(r==DialogResult.Yes){try {work.Save();return true;}catch(Exception e){MessageBox.Show(this,e.Message);return false;}}
             if(r==DialogResult.No){work.Clear();return true;}return false;
         }
@@ -171,11 +220,11 @@ namespace TitanDataStudio
         void LoadTable(int? select=null)
         {
             client=null;server=null;active=null;loadError="";
-            try {if(lang.Length==0)throw new IOException("请在「数据目录」中选择包含 Data\\Local 的客户端。");client=work.Get(kind,lang);}
+            try {if(lang.Length==0)throw new IOException(UiText.Get("请在「数据目录」中选择包含 Data\\Local 的客户端。"));client=work.Get(kind,lang);}
             catch(Exception e){loadError=e.Message;}
             if(client!=null && Catalog.Paired.Contains(kind))
-                try {server=work.Get(kind,lang,true);}catch(Exception e){loadError=e.Message+"   请在「数据目录」配置服务端。";}
-            heading.Text=Catalog.Names[kind];grid.Columns[2].Visible=Catalog.Paired.Contains(kind);
+                try {server=work.Get(kind,lang,true);}catch(Exception e){loadError=e.Message+UiText.Get("   请在「数据目录」配置服务端。");}
+            heading.Text=UiText.Get(Catalog.Names[kind]);grid.Columns[2].Visible=Catalog.Paired.Contains(kind);
             Filter(select);
         }
         void Filter(int? select=null)
@@ -205,7 +254,7 @@ namespace TitanDataStudio
                     var s=e.Server.HasValue?server.Rows[e.Server.Value]:null;
                     var cn=Catalog.Title(c);var sn=Catalog.Title(s);
                     if(exact.HasValue ? e.Id!=exact.Value : pattern.Length>0 && !(id+" "+cn+" "+sn).ContainsText(pattern))continue;
-                    var item=new ListViewItem(new[]{id,OneLine(cn.Length>0?cn:sn),server==null?"客户端":c!=null && s!=null?"双端":s!=null?"服务端":"客户端"}){Tag=e};
+                    var item=new ListViewItem(new[]{id,OneLine(cn.Length>0?cn:sn),server==null?UiText.Get("客户端"):c!=null && s!=null?UiText.Get("双端"):s!=null?UiText.Get("服务端"):UiText.Get("客户端")}){Tag=e};
                     list.Items.Add(item);
                     if(first==null || (select.HasValue && e.Id==select.Value))first=item;
                 }
@@ -223,7 +272,7 @@ namespace TitanDataStudio
                 var a=entry.Client.HasValue?client.Rows[entry.Client.Value]:null;
                 var b=entry.Server.HasValue?server.Rows[entry.Server.Value]:null;
                 record.Text=Catalog.IdText(kind,entry.Id)+"   "+OneLine(Catalog.Title(a??b))+
-                    (entry.Server.HasValue && entry.Client.HasValue && entry.Server!=entry.Client?"    服务端 #"+entry.Server:"");
+                    (entry.Server.HasValue && entry.Client.HasValue && entry.Server!=entry.Client?UiText.Get("    服务端 #")+entry.Server:"");
                 IEnumerable<Field> fields=client.Fields;
                 if(server!=null)fields=fields.Concat(server.Fields);
                 foreach(var f in fields.GroupBy(x=>x.Key).Select(g=>g.First()))
@@ -248,12 +297,12 @@ namespace TitanDataStudio
             if(!show){setStrip.Clear();return;}
             if(entry.Id<1 || entry.Id>63)
             {
-                setStrip.ShowMessage("本版客户端的部件归属支持套装编号 1–63。");return;
+                setStrip.ShowMessage(UiText.Get("本版客户端的部件归属支持套装编号 1–63。"));return;
             }
             if(server==null || !entry.Client.HasValue || !entry.Server.HasValue)
             {
-                setStrip.ShowMessage(server==null?"请先连接服务端数据目录。":
-                    "请先用「"+(entry.Client.HasValue?"客户 → 服务":"服务 → 客户")+"」补齐另一端的套装方案。");
+                setStrip.ShowMessage(server==null?UiText.Get("请先连接服务端数据目录。"):
+                    UiText.Get("请先用「")+(entry.Client.HasValue?UiText.Get("客户 → 服务"):UiText.Get("服务 → 客户"))+UiText.Get("」补齐另一端的套装方案。"));
                 return;
             }
             try {setStrip.ShowSet(work,lang,entry.Id);}
@@ -297,7 +346,7 @@ namespace TitanDataStudio
             bool item=active!=null && active.Client.HasValue && Catalog.ItemId(kind);
             preview.Enabled=model.Enabled=item;layout.Enabled=item && kind!="ItemTooltip";
             Text="Titan Data Studio · Mu76573"+(work.Dirty?"  *":"");
-            status.Text=loadError!=""?loadError:list.Items.Count+" 条记录    "+(work.Dirty?work.FileCount+" 个文件待保存    ":"")+
+            status.Text=loadError!=""?loadError:list.Items.Count+UiText.Get(" 条记录    ")+(work.Dirty?work.FileCount+UiText.Get(" 个文件待保存    "):"")+
                 (client==null?"":client.Path)+(server==null?"":"     ↔     "+server.Path);
             status.ToolTipText=status.Text;
         }
@@ -306,7 +355,7 @@ namespace TitanDataStudio
         {
             int id=SelectedItem();
             var tips=work.Get("ItemTooltip",lang);
-            if(!tips.Rows.ContainsKey(id)){MessageBox.Show(this,"此物品尚无提示模板，可在「物品提示模板」以相同编号新增。");return;}
+            if(!tips.Rows.ContainsKey(id)){MessageBox.Show(this,UiText.Get("此物品尚无提示模板，可在「物品提示模板」以相同编号新增。"));return;}
             OpenRecord("ItemTooltip",id);
         }
         void OpenRecord(string k,int id)
@@ -324,7 +373,7 @@ namespace TitanDataStudio
             EndEdit();
             int? id=active==null?null:(int?)active.Id;
             if(!work.Dirty)return;
-            work.Save();LoadTable(id);status.Text="已保存。备份目录："+FileBatch.History;
+            work.Save();LoadTable(id);status.Text=UiText.Get("已保存。备份目录：")+FileBatch.History;
         }
         void Add()
         {
@@ -348,18 +397,18 @@ namespace TitanDataStudio
             {
                 int id=active.Id;var target=direction==0?server:client;
                 var a=src.Rows[id];var b=target.Rows[id];
-                string msg="同一移动编号 #"+id+" 指向不同 Gate。"+Environment.NewLine+
-                    (direction==0?"客户端":"服务端")+"　"+a["Name"]+"　Gate "+a["Gate"]+Environment.NewLine+
-                    (direction==0?"服务端":"客户端")+"　"+b["Name"]+"　Gate "+b["Gate"]+Environment.NewLine+Environment.NewLine+
-                    "将两条记录视为同一目的地，采用 Gate "+a["Gate"]+" 并同步所选方向的字段？";
-                if(MessageBox.Show(this,msg,"核对目的地",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)==DialogResult.Yes)
+                string msg=UiText.Get("同一移动编号 #")+id+UiText.Get(" 指向不同 Gate。")+Environment.NewLine+
+                    (direction==0?UiText.Get("客户端"):UiText.Get("服务端"))+"　"+a["Name"]+"　Gate "+a["Gate"]+Environment.NewLine+
+                    (direction==0?UiText.Get("服务端"):UiText.Get("客户端"))+"　"+b["Name"]+"　Gate "+b["Gate"]+Environment.NewLine+Environment.NewLine+
+                    UiText.Get("将两条记录视为同一目的地，采用 Gate ")+a["Gate"]+UiText.Get(" 并同步所选方向的字段？");
+                if(MessageBox.Show(this,msg,UiText.Get("核对目的地"),MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)==DialogResult.Yes)
                 {
                     var resolution=work.ConfirmMovePair(src,target,id,textSync.Checked);
                     LoadTable(id);Dialogs.Report(this,resolution.ToString());
                 }
                 return;
             }
-            if(scope.SelectedIndex==0 && !selected.HasValue)throw new InvalidOperationException("请先选中来源一侧的记录。");
+            if(scope.SelectedIndex==0 && !selected.HasValue)throw new InvalidOperationException(UiText.Get("请先选中来源一侧的记录。"));
             int[] ids=scope.SelectedIndex==0?new[]{selected.Value}:src.Rows.Keys.ToArray();
             var targets=new List<TableDoc>();
             var missing=new List<string>();
@@ -368,9 +417,9 @@ namespace TitanDataStudio
                 foreach(string l in cfg.Languages().Where(l=>!l.Equals(lang,StringComparison.OrdinalIgnoreCase)))
                 {
                     if(File.Exists(Catalog.ClientPath(cfg.Root("ClientRoot"),l,kind))) targets.Add(work.Get(kind,l));
-                    else missing.Add(l+" 缺少 "+kind+" 表。");
+                    else missing.Add(l+UiText.Get(" 缺少 ")+kind+UiText.Get(" 表。"));
                 }
-                if(targets.Count==0)throw new InvalidOperationException("没有可同步的其他语言文件。");
+                if(targets.Count==0)throw new InvalidOperationException(UiText.Get("没有可同步的其他语言文件。"));
             }
             else targets.Add(direction==0?server:client);
             Cursor=Cursors.WaitCursor;

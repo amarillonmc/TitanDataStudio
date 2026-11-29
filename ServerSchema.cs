@@ -32,7 +32,7 @@ namespace TitanDataStudio
                     return set.ToArray();
                 case "Item": return ItemColumns(group);
                 case "Quest": return QuestHeader.Split(' ');
-                default: throw new ArgumentException("服务端没有对应的表：" + kind);
+                default: throw new ArgumentException(UiText.Get("服务端没有对应的表：") + kind);
             }
         }
 
@@ -71,9 +71,9 @@ namespace TitanDataStudio
             int max = kind == "Quest" ? 6 : kind == "ItemSetOption" ? 79 :
                 kind == "Skill" ? 65535 : kind == "MoveReq" ? int.MaxValue : 8191;
             if (id < 0 || id > max)
-                throw new InvalidDataException(kind + " 的服务端 ID 应在 0–" + max + " 之间，当前为 " + id);
+                throw new InvalidDataException(kind + UiText.Get(" 的服务端 ID 应在 0–") + max + UiText.Get(" 之间，当前为 ") + id);
             if (kind == "Item" && id % 512 == 511 && ((id / 512 >= 7 && id / 512 <= 11) || id / 512 == 15))
-                throw new InvalidDataException("GameServer 为该物品组保留了编号 511。");
+                throw new InvalidDataException(UiText.Get("GameServer 为该物品组保留了编号 511。"));
         }
 
         internal static bool Text(string key) { return key == "Name" || key == "Command"; }
@@ -150,7 +150,7 @@ namespace TitanDataStudio
             else if (kind == "ItemAddOption" && (key == "Option1" || key == "Option2"))
             { low = 0; high = ushort.MaxValue; }
             if (value < low || value > high)
-                throw new InvalidDataException(key + " 的服务端范围为 " + low + "–" + high + "，当前为 " + value);
+                throw new InvalidDataException(key + UiText.Get(" 的服务端范围为 ") + low + "–" + high + UiText.Get("，当前为 ") + value);
         }
 
         internal static string[] ChildColumns(int section, int ordinal)

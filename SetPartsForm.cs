@@ -9,10 +9,10 @@ namespace TitanDataStudio
 {
     internal sealed class SetPartsForm : Form
     {
-        static readonly string[] Groups =
+        readonly string[] Groups =
         {
-            "剑", "斧", "锤 / 权杖", "矛", "弓 / 弩", "杖", "盾", "头盔",
-            "铠甲", "护腿", "护手", "靴", "翅膀 / 宝石", "饰品 / 宠物", "消耗品", "卷轴"
+            UiText.Get("剑"), UiText.Get("斧"), UiText.Get("锤 / 权杖"), UiText.Get("矛"), UiText.Get("弓 / 弩"), UiText.Get("杖"), UiText.Get("盾"), UiText.Get("头盔"),
+            UiText.Get("铠甲"), UiText.Get("护腿"), UiText.Get("护手"), UiText.Get("靴"), UiText.Get("翅膀 / 宝石"), UiText.Get("饰品 / 宠物"), UiText.Get("消耗品"), UiText.Get("卷轴")
         };
 
         readonly Font headingFont = new Font(SystemFonts.MessageBoxFont, FontStyle.Bold);
@@ -34,11 +34,11 @@ namespace TitanDataStudio
         readonly Label status = new Label { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true };
         readonly PictureBox picture = new PictureBox { Name = "partPreview", SizeMode = PictureBoxSizeMode.Zoom,
             Dock = DockStyle.Fill, BackColor = Color.FromArgb(27, 32, 41), Margin = new Padding(0, 0, 12, 0) };
-        readonly Button add = Command("addPart", "加入套装 →");
-        readonly Button remove = Command("removePart", "移除部件");
-        readonly Button undo = Command("resetPart", "撤销此件更改");
-        readonly Button apply = Command("applyParts", "应用");
-        readonly Button cancel = Command("cancelParts", "取消");
+        readonly Button add = Command("addPart", UiText.Get("加入套装 →"));
+        readonly Button remove = Command("removePart", UiText.Get("移除部件"));
+        readonly Button undo = Command("resetPart", UiText.Get("撤销此件更改"));
+        readonly Button apply = Command("applyParts", UiText.Get("应用"));
+        readonly Button cancel = Command("cancelParts", UiText.Get("取消"));
         readonly Timer previewTimer = new Timer { Interval = 100 };
         SetPart focusPart;
         bool refreshing;
@@ -68,7 +68,7 @@ namespace TitanDataStudio
             Font = SystemFonts.MessageBoxFont;
             candidateCaption.Font = memberCaption.Font = previewCaption.Font = headingFont;
             AutoScaleMode = AutoScaleMode.Dpi;
-            Text = (creating ? "新增套装" : "编辑套装") + " #" + setId + " · 选择部件";
+            Text = (creating ? UiText.Get("新增套装") : UiText.Get("编辑套装")) + " #" + setId + UiText.Get(" · 选择部件");
             StartPosition = FormStartPosition.CenterParent;
             MinimumSize = new Size(870, 545);
             ClientSize = new Size(1040, 655);
@@ -76,7 +76,7 @@ namespace TitanDataStudio
 
             clientName.Text = creating ? InitialName(clientSchemes, clientTemplate, setId) : draft.ClientName;
             serverName.Text = creating ? InitialName(serverSchemes, serverTemplate, setId) : draft.ServerName;
-            group.Items.Add("所有类别");
+            group.Items.Add(UiText.Get("所有类别"));
             for (int i = 0; i < Groups.Length; i++) group.Items.Add(i + " · " + Groups[i]);
             group.SelectedIndex = 0;
             BuildLayout(lang);
@@ -110,7 +110,7 @@ namespace TitanDataStudio
                     draft.Apply(clientName.Text, serverName.Text, clientTemplate, serverTemplate);
                     DialogResult = DialogResult.OK;
                 }
-                catch (Exception ex) { MessageBox.Show(this, ex.Message, "套装方案", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+                catch (Exception ex) { MessageBox.Show(this, ex.Message, UiText.Get("套装方案"), MessageBoxButtons.OK, MessageBoxIcon.Warning); }
             };
             cancel.DialogResult = DialogResult.Cancel;
             CancelButton = cancel;
@@ -140,10 +140,10 @@ namespace TitanDataStudio
             var list = new ThumbnailList { Name = name, Dock = DockStyle.Fill, View = View.Details,
                 MultiSelect = false, FullRowSelect = true, HideSelection = false, ShowItemToolTips = true,
                 HeaderStyle = ColumnHeaderStyle.Nonclickable, Margin = Padding.Empty };
-            list.Columns.Add("编号", 99);
-            list.Columns.Add("物品", 135);
-            list.Columns.Add("客户端 A/B", 90);
-            list.Columns.Add("服务端 A/B", 90);
+            list.Columns.Add(UiText.Get("编号"), 99);
+            list.Columns.Add(UiText.Get("物品"), 135);
+            list.Columns.Add(UiText.Get("客户端 A/B"), 90);
+            list.Columns.Add(UiText.Get("服务端 A/B"), 90);
             list.SizeChanged += (s, e) => {
                 list.Columns[1].Width = Math.Max(75, list.ClientSize.Width - list.Columns[0].Width -
                     list.Columns[2].Width - list.Columns[3].Width - SystemInformation.VerticalScrollBarWidth - 5);
@@ -190,11 +190,11 @@ namespace TitanDataStudio
             names.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
             names.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             names.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
-            var set = Heading(); set.Font = headingFont; set.Text = "套装 #" + draft.SetId; set.Margin = new Padding(0, 0, 18, 0);
-            names.Controls.Add(set, 0, 0); names.Controls.Add(LabelFor("客户端名称 · " + lang), 1, 0);
+            var set = Heading(); set.Font = headingFont; set.Text = UiText.Get("套装 #") + draft.SetId; set.Margin = new Padding(0, 0, 18, 0);
+            names.Controls.Add(set, 0, 0); names.Controls.Add(LabelFor(UiText.Get("客户端名称 · ") + lang), 1, 0);
             clientName.Anchor = serverName.Anchor = AnchorStyles.Left | AnchorStyles.Right;
             names.Controls.Add(clientName, 2, 0);
-            names.Controls.Add(LabelFor("服务端名称"), 3, 0); names.Controls.Add(serverName, 4, 0);
+            names.Controls.Add(LabelFor(UiText.Get("服务端名称")), 3, 0); names.Controls.Add(serverName, 4, 0);
             outer.Controls.Add(names, 0, 0);
 
             var columns = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty };
@@ -218,7 +218,7 @@ namespace TitanDataStudio
             filter.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 128));
             filter.RowStyles.Add(new RowStyle(SizeType.Percent, 45)); filter.RowStyles.Add(new RowStyle(SizeType.Percent, 55));
             filter.Controls.Add(candidateCaption, 0, 0); filter.SetColumnSpan(candidateCaption, 3);
-            filter.Controls.Add(LabelFor("名称 / 编号"), 0, 1);
+            filter.Controls.Add(LabelFor(UiText.Get("名称 / 编号")), 0, 1);
             search.Dock = group.Dock = DockStyle.Fill;
             search.Margin = new Padding(0, 2, 6, 4); group.Margin = new Padding(0, 2, 0, 4);
             filter.Controls.Add(search, 1, 1); filter.Controls.Add(group, 2, 1);
@@ -250,7 +250,7 @@ namespace TitanDataStudio
         static string ItemName(SetPart part)
         {
             return !string.IsNullOrWhiteSpace(part.ClientName) ? part.ClientName :
-                !string.IsNullOrWhiteSpace(part.ServerName) ? part.ServerName : "未命名";
+                !string.IsNullOrWhiteSpace(part.ServerName) ? part.ServerName : UiText.Get("未命名");
         }
 
         static string Number(int id) { return id / 512 + "/" + id % 512; }
@@ -330,8 +330,8 @@ namespace TitanDataStudio
                     }
                 }
                 candidates.Items.AddRange(catalogRows.ToArray()); members.Items.AddRange(memberRows.ToArray());
-                candidateCaption.Text = "物品目录   " + catalogRows.Count;
-                memberCaption.Text = "套装部件   " + memberRows.Count;
+                candidateCaption.Text = UiText.Get("物品目录   ") + catalogRows.Count;
+                memberCaption.Text = UiText.Get("套装部件   ") + memberRows.Count;
             }
             finally { candidates.EndUpdate(); members.EndUpdate(); refreshing = false; }
 
@@ -364,34 +364,34 @@ namespace TitanDataStudio
             focusPart = p;
             add.Enabled = p != null && CanAdd(p); remove.Enabled = p != null && p.Selected;
             undo.Enabled = p != null && p.Changed;
-            add.Text = p != null && p.Selected && add.Enabled ? "补齐双端归属 →" : "加入套装 →";
+            add.Text = p != null && p.Selected && add.Enabled ? UiText.Get("补齐双端归属 →") : UiText.Get("加入套装 →");
             int changed = draft.Parts.Count(part => part.Changed);
-            status.Text = changed == 0 ? "" : "已调整 " + changed + " 件";
+            status.Text = changed == 0 ? "" : UiText.Get("已调整 ") + changed + UiText.Get(" 件");
             if (p == null)
             {
-                previewCaption.Text = "选择物品以预览"; slots.Text = ""; selectionInfo.Text = "";
+                previewCaption.Text = UiText.Get("选择物品以预览"); slots.Text = ""; selectionInfo.Text = "";
             }
             else
             {
                 string alias = !string.IsNullOrEmpty(p.ServerName) && ItemName(p) != p.ServerName ? "  /  " + p.ServerName : "";
                 previewCaption.Text = ItemName(p) + alias + "    " + Number(p.Id);
-                slots.Text = "当前客户端  A " + Scheme(clientSchemes,p.ClientA) + "    B " + Scheme(clientSchemes,p.ClientB) +
-                     "       当前服务端  A " + Scheme(serverSchemes,p.ServerA) + "    B " + Scheme(serverSchemes,p.ServerB);
+                slots.Text = UiText.Get("当前客户端  A ") + Scheme(clientSchemes,p.ClientA) + "    B " + Scheme(clientSchemes,p.ClientB) +
+                     UiText.Get("       当前服务端  A ") + Scheme(serverSchemes,p.ServerA) + "    B " + Scheme(serverSchemes,p.ServerB);
                 if (p.Changed)
-                    selectionInfo.Text = !p.Selected ? "应用后移除此套装归属" :
-                        p.OriginalSelected ? "应用后补齐槽 " + p.PlannedSlot : "应用后加入槽 " + p.PlannedSlot;
+                    selectionInfo.Text = !p.Selected ? UiText.Get("应用后移除此套装归属") :
+                        p.OriginalSelected ? UiText.Get("应用后补齐槽 ") + p.PlannedSlot : UiText.Get("应用后加入槽 ") + p.PlannedSlot;
                 else if (!string.IsNullOrEmpty(p.AddProblem)) selectionInfo.Text = p.AddProblem;
-                else if (p.Selected && CanAdd(p)) selectionInfo.Text = "仅一端属于此套装，可补齐槽 " + p.PlannedSlot;
+                else if (p.Selected && CanAdd(p)) selectionInfo.Text = UiText.Get("仅一端属于此套装，可补齐槽 ") + p.PlannedSlot;
                 else if (p.ClientMember && p.ServerMember &&
                     ((p.ClientA == draft.SetId) != (p.ServerA == draft.SetId) ||
                      (p.ClientB == draft.SetId) != (p.ServerB == draft.SetId)))
-                    selectionInfo.Text = "双端套装槽不一致";
-                else if (p.Selected) selectionInfo.Text = "已属于此套装";
-                else selectionInfo.Text = "可加入槽 " + p.PlannedSlot;
+                    selectionInfo.Text = UiText.Get("双端套装槽不一致");
+                else if (p.Selected) selectionInfo.Text = UiText.Get("已属于此套装");
+                else selectionInfo.Text = UiText.Get("可加入槽 ") + p.PlannedSlot;
             }
             if (p != null && drawnId == p.Id) return;
             previewTimer.Stop(); drawnId = null; ClearPicture(); modelInfo.Text = "";
-            if (p != null) { modelInfo.Text = "加载模型…"; previewTimer.Start(); }
+            if (p != null) { modelInfo.Text = UiText.Get("加载模型…"); previewTimer.Start(); }
         }
 
         void Change(bool selected)
@@ -399,7 +399,7 @@ namespace TitanDataStudio
             if (focusPart == null || (selected ? !CanAdd(focusPart) : !focusPart.Selected)) return;
             int id = focusPart.Id;
             try { draft.SetSelected(id, selected); ReloadLists(id, selected); }
-            catch (Exception ex) { MessageBox.Show(this, ex.Message, "套装部件", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+            catch (Exception ex) { MessageBox.Show(this, ex.Message, UiText.Get("套装部件"), MessageBoxButtons.OK, MessageBoxIcon.Warning); }
         }
 
         void DrawPart()
@@ -412,15 +412,15 @@ namespace TitanDataStudio
                 string path = AssetTools.ItemModelPath(clientRoot, focusPart.Id, out verified);
                 if (string.IsNullOrEmpty(path) || !File.Exists(path))
                 {
-                    modelInfo.Text = string.IsNullOrEmpty(path) ? "此物品尚未定位到模型文件。" : "缺少模型 " + Path.GetFileName(path);
+                    modelInfo.Text = string.IsNullOrEmpty(path) ? UiText.Get("此物品尚未定位到模型文件。") : UiText.Get("缺少模型 ") + Path.GetFileName(path);
                     return;
                 }
                 var scene = new AssetScene(path, clientRoot);
                 picture.Image = scene.Render(240, 180);
-                modelInfo.Text = (verified ? "模型  " : "推测模型  ") + Path.GetFileName(path);
-                if (scene.Missing.Count > 0) modelInfo.Text += "    缺少贴图  " + string.Join("、", scene.Missing);
+                modelInfo.Text = (verified ? UiText.Get("模型  ") : UiText.Get("推测模型  ")) + Path.GetFileName(path);
+                if (scene.Missing.Count > 0) modelInfo.Text += UiText.Get("    缺少贴图  ") + string.Join(UiText.T("、", ", "), scene.Missing);
             }
-            catch (Exception ex) { modelInfo.Text = "模型预览失败  " + ex.Message; }
+            catch (Exception ex) { modelInfo.Text = UiText.Get("模型预览失败  ") + ex.Message; }
         }
 
         void ClearPicture()

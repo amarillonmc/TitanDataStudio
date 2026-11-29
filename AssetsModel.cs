@@ -57,7 +57,7 @@ namespace TitanDataStudio
             internal void Need(int n)
             {
                 if (n < 0 || n > Bytes.Length - Pos)
-                    throw new InvalidDataException("模型数据被截断，偏移 0x" + Pos.ToString("X"));
+                    throw new InvalidDataException(UiText.T("模型数据被截断，偏移 0x", "Truncated model data at offset 0x") + Pos.ToString("X"));
             }
             internal void Skip(int n) { Need(n); Pos += n; }
             internal int Byte() { Need(1); return Bytes[Pos++]; }
@@ -65,7 +65,7 @@ namespace TitanDataStudio
             internal int Count(int max)
             {
                 int n = Short();
-                if (n < 0 || n > max) throw new InvalidDataException("模型记录数无效，偏移 0x" + (Pos-2).ToString("X"));
+                if (n < 0 || n > max) throw new InvalidDataException(UiText.T("模型记录数无效，偏移 0x", "Invalid model record count at offset 0x") + (Pos-2).ToString("X"));
                 return n;
             }
             internal float Float()
@@ -73,7 +73,7 @@ namespace TitanDataStudio
                 Need(4);
                 float v = BitConverter.ToSingle(Bytes, Pos);
                 Pos += 4;
-                if (float.IsNaN(v) || float.IsInfinity(v)) throw new InvalidDataException("模型坐标无效。");
+                if (float.IsNaN(v) || float.IsInfinity(v)) throw new InvalidDataException(UiText.T("模型坐标无效。", "Invalid model coordinate."));
                 return v;
             }
             internal string String32()
@@ -88,20 +88,20 @@ namespace TitanDataStudio
 
         internal static AssetModel Load(string path)
         {
-            if (new FileInfo(path).Length > 128 * 1024 * 1024) throw new InvalidDataException("模型超过 128 MiB。");
+            if (new FileInfo(path).Length > 128 * 1024 * 1024) throw new InvalidDataException(UiText.T("模型超过 128 MiB。", "The model exceeds 128 MiB."));
             byte[] b = File.ReadAllBytes(path);
             if (b.Length < 8 || b[0] != 'B' || b[1] != 'M' || b[2] != 'D')
-                throw new InvalidDataException("文件没有 BMD 模型标识。");
+                throw new InvalidDataException(UiText.T("文件没有 BMD 模型标识。", "Missing BMD model signature."));
             var model = new AssetModel {Version = b[3]};
             var r = new Reader {Bytes = b, Pos = 4};
             if (model.Version == 12 || model.Version == 14)
             {
-                if (BitConverter.ToInt32(b, 4) != b.Length - 8) throw new InvalidDataException("BMD 加密区长度与文件长度不符。");
+                if (BitConverter.ToInt32(b, 4) != b.Length - 8) throw new InvalidDataException(UiText.T("BMD 加密区长度与文件长度不符。", "The encrypted BMD block length does not match the file length."));
                 if (model.Version == 14)
                 {
                     byte[] cipher = new byte[b.Length-8];
                     Buffer.BlockCopy(b, 8, cipher, 0, cipher.Length);
-                    if (DecodeModel14(cipher, cipher.Length) == 0) throw new InvalidDataException("模型 0x0E 解码失败。");
+                    if (DecodeModel14(cipher, cipher.Length) == 0) throw new InvalidDataException(UiText.T("模型 0x0E 解码失败。", "Could not decode the version 0x0E model."));
                     r.Bytes = cipher;
                     r.Pos = 34;
                 }
@@ -118,7 +118,7 @@ namespace TitanDataStudio
                     r.Pos = 8;
                 }
             }
-            else if (model.Version != 10) throw new InvalidDataException("不支持的模型版本 0x" + model.Version.ToString("X2"));
+            else if (model.Version != 10) throw new InvalidDataException(UiText.T("不支持的模型版本 0x", "Unsupported model version 0x") + model.Version.ToString("X2"));
             model.Name = r.String32();
             int meshCount = r.Count(1024), boneCount = r.Count(4096), actionCount = r.Count(4096);
             for (int index = 0; index < meshCount; index++) model.Meshes.Add(ReadMesh(r, boneCount));
@@ -139,7 +139,7 @@ namespace TitanDataStudio
                 if (bone.Dummy) continue;
                 r.Skip(32);
                 bone.Parent = r.Short();
-                if (bone.Parent < -1 || bone.Parent >= boneCount) throw new InvalidDataException("模型骨骼父节点无效。");
+                if (bone.Parent < -1 || bone.Parent >= boneCount) throw new InvalidDataException(UiText.T("模型骨骼父节点无效。", "Invalid parent bone in the model."));
                 bone.Track = r.Pos;
                 r.Skip(trackSize);
             }
@@ -157,7 +157,7 @@ namespace TitanDataStudio
             for (int i = 0; i < vertices; ++i)
             {
                 m.Nodes[i] = r.Short();
-                if (m.Nodes[i] < -1 || m.Nodes[i] >= bones) throw new InvalidDataException("模型顶点骨骼索引越界。");
+                if (m.Nodes[i] < -1 || m.Nodes[i] >= bones) throw new InvalidDataException(UiText.T("模型顶点骨骼索引越界。", "A vertex refers to a bone outside the model."));
                 r.Skip(2);
                 m.Positions[i] = new Vector3(r.Float(), r.Float(), r.Float());
             }
@@ -180,10 +180,10 @@ namespace TitanDataStudio
                 for (int j = 0; j < 4; ++j) ni[j] = r.Short();
                 for (int j = 0; j < 4; ++j) ti[j] = r.Short();
                 r.Pos = end;
-                if (sides != 3 && sides != 4) throw new InvalidDataException("模型多边形边数无效。");
+                if (sides != 3 && sides != 4) throw new InvalidDataException(UiText.T("模型多边形边数无效。", "Invalid number of sides in a model face."));
                 for (int j = 0; j < sides; ++j)
                     if (vi[j] < 0 || vi[j] >= vertices || ti[j] < 0 || ti[j] >= uv)
-                        throw new InvalidDataException("模型面片索引越界。");
+                        throw new InvalidDataException(UiText.T("模型面片索引越界。", "Model face index out of range."));
                 m.Faces.Add(new Face(vi[0], vi[1], vi[2], ti[0], ti[1], ti[2],ni[0],ni[1],ni[2]));
                 if (sides == 4) m.Faces.Add(new Face(vi[0], vi[2], vi[3], ti[0], ti[2], ti[3],ni[0],ni[2],ni[3]));
             }
@@ -215,7 +215,7 @@ namespace TitanDataStudio
                 {
                     done[at] = 1; stack.Push(at); at = bones[at].Parent;
                 }
-                if (at >= 0 && done[at] == 1) throw new InvalidDataException("模型骨骼形成循环。");
+                if (at >= 0 && done[at] == 1) throw new InvalidDataException(UiText.T("模型骨骼形成循环。", "The model's bone hierarchy contains a cycle."));
                 while (stack.Count != 0)
                 {
                     int j = stack.Pop(), parent = bones[j].Parent;

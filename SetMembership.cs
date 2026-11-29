@@ -66,9 +66,11 @@ namespace TitanDataStudio
             {
                 if(ClientMember && ServerMember)return "";
                 if(!ClientDefined || !ServerDefined)
-                    return "缺少"+(!ClientDefined && !ServerDefined?"双端":!ClientDefined?"客户端":"服务端")+"物品定义。";
+                    return !ClientDefined && !ServerDefined?UiText.T("缺少双端物品定义。","The item is missing from both tables."):
+                        !ClientDefined?UiText.T("缺少客户端物品定义。","The client item definition is missing."):
+                        UiText.T("缺少服务端物品定义。","The server item definition is missing.");
                 if(PlannedSlot!="")return "";
-                return OriginalSelected?"该部件在另一端的对应槽已被占用。":"客户端与服务端没有共同空闲的套装槽。";
+                return OriginalSelected?UiText.Get("该部件在另一端的对应槽已被占用。"):UiText.Get("客户端与服务端没有共同空闲的套装槽。");
             }
         }
 
@@ -94,7 +96,7 @@ namespace TitanDataStudio
 
         internal SetMembership(Work work,string lang,int setId,bool creating=false)
         {
-            if(setId<1 || setId>=64)throw new InvalidDataException("此 MAIN 的套装方案编号为 1–63，0 为空槽。");
+            if(setId<1 || setId>=64)throw new InvalidDataException(UiText.Get("此 MAIN 的套装方案编号为 1–63，0 为空槽。"));
             this.work=work; this.creating=creating; SetId=setId;
             clientOptions=work.Get("ItemSetOption",lang); serverOptions=work.Get("ItemSetOption",lang,true);
             CheckScheme();
@@ -111,8 +113,8 @@ namespace TitanDataStudio
         void CheckScheme()
         {
             bool client=clientOptions.Rows.ContainsKey(SetId), server=serverOptions.Rows.ContainsKey(SetId);
-            if(creating && (client || server))throw new InvalidDataException("套装编号 #"+SetId+" 已被使用。");
-            if(!creating && (!client || !server))throw new InvalidDataException("请先将 #"+SetId+" 套装方案同步到双端。");
+            if(creating && (client || server))throw new InvalidDataException(UiText.Get("套装编号 #")+SetId+UiText.Get(" 已被使用。"));
+            if(!creating && (!client || !server))throw new InvalidDataException(UiText.Get("请先将 #")+SetId+UiText.Get(" 套装方案同步到双端。"));
         }
 
         internal static int Link(TableDoc table,int id,string key)
@@ -178,14 +180,14 @@ namespace TitanDataStudio
             {
                 if(Link(clientLinks,part.Id,"SetA")!=part.ClientA || Link(clientLinks,part.Id,"SetB")!=part.ClientB ||
                     Link(serverLinks,part.Id,"SetA")!=part.ServerA || Link(serverLinks,part.Id,"SetB")!=part.ServerB)
-                    throw new InvalidOperationException("物品归属已改变，请重新打开部件选择器："+Catalog.IdText("Item",part.Id));
+                    throw new InvalidOperationException(UiText.Get("物品归属已改变，请重新打开部件选择器：")+Catalog.IdText("Item",part.Id));
                 if(part.Selected && (!clientItems.Rows.ContainsKey(part.Id) || !serverItems.Rows.ContainsKey(part.Id)))
-                    throw new InvalidOperationException("物品定义已改变，请重新打开部件选择器："+Catalog.IdText("Item",part.Id));
+                    throw new InvalidOperationException(UiText.Get("物品定义已改变，请重新打开部件选择器：")+Catalog.IdText("Item",part.Id));
                 PlanLink(changes,clientLinks,serverLinks,part);
                 PlanLink(changes,serverLinks,clientLinks,part);
             }
             foreach(var change in changes.Where(c=>c.Item1.Kind=="ItemSetOption"))
-                if(string.IsNullOrWhiteSpace(change.Item3["Name"]))throw new InvalidDataException("请输入客户端及服务端套装名称。");
+                if(string.IsNullOrWhiteSpace(change.Item3["Name"]))throw new InvalidDataException(UiText.Get("请输入客户端及服务端套装名称。"));
             work.StageRows(changes,clientOptions,serverOptions,clientLinks,serverLinks);
             creating=false;
             ClientName=clientOptions.Rows[SetId]["Name"]; ServerName=serverOptions.Rows[SetId]["Name"];
@@ -196,7 +198,7 @@ namespace TitanDataStudio
         {
             if(previous==name)return;
             var original=doc.Rows[SetId];
-            if(original["Name"]!=previous)throw new InvalidOperationException("套装名称已改变，请重新打开部件选择器。");
+            if(original["Name"]!=previous)throw new InvalidOperationException(UiText.Get("套装名称已改变，请重新打开部件选择器。"));
             var row=new Dictionary<string,string>(original){["Name"]=name};
             changes.Add(Tuple.Create(doc,SetId,row));
         }
@@ -212,13 +214,13 @@ namespace TitanDataStudio
             {
                 string slot=part.PlannedSlot;
                 if(slot.Length==0 || Link(table,id,"Set"+slot)!=0)
-                    throw new InvalidOperationException("物品的套装槽已被占用："+Catalog.IdText("Item",id));
+                    throw new InvalidOperationException(UiText.Get("物品的套装槽已被占用：")+Catalog.IdText("Item",id));
                 row["Set"+slot]=SetId.ToString(CultureInfo.InvariantCulture);
                 if(Link(other,id,"Set"+slot)==SetId)
                 {
                     int source=Link(other,id,"Mix"+slot), target=Link(table,id,"Mix"+slot);
                     if(target!=0 && target!=source)
-                        throw new InvalidDataException(Catalog.IdText("Item",id)+" 的空槽 "+slot+" 已有不同的合成等级，请先核对。");
+                        throw new InvalidDataException(Catalog.IdText("Item",id)+UiText.Get(" 的空槽 ")+slot+UiText.Get(" 已有不同的合成等级，请先核对。"));
                     row["Mix"+slot]=source.ToString(CultureInfo.InvariantCulture);
                 }
             }
@@ -230,7 +232,7 @@ namespace TitanDataStudio
                 {
                     // GameServer treats the very presence of a script row as IsSetItem.
                     if(row["MixA"]!="0" || row["MixB"]!="0")
-                        throw new InvalidDataException(Catalog.IdText("Item",id)+" 的空槽留有合成等级，请先核对原归属表。");
+                        throw new InvalidDataException(Catalog.IdText("Item",id)+UiText.Get(" 的空槽留有合成等级，请先核对原归属表。"));
                     row=null;
                 }
             }

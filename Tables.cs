@@ -61,19 +61,19 @@ namespace TitanDataStudio
             if (IsMove)
             {
                 if (Original.Length < 4 || (Original.Length - 4) % layout.Size != 0)
-                    throw Invalid("记录长度不符");
+                    throw Invalid(UiText.Get("记录长度不符"));
                 count = BitConverter.ToInt32(Original, 0);
                 if (count < 0 || count > layout.Capacity || count > (Original.Length - 4) / layout.Size)
-                    throw Invalid("文件头数量超出范围");
+                    throw Invalid(UiText.Get("文件头数量超出范围"));
             }
             else
             {
                 count = layout.Capacity;
                 int body = count * layout.Size;
                 if (Original.Length != body + (layout.Seed == 0 ? 0 : 4))
-                    throw Invalid("不是本版 MAIN 使用的记录尺寸");
+                    throw Invalid(UiText.Get("不是本版 MAIN 使用的记录尺寸"));
                 if (layout.Seed != 0 && BitConverter.ToUInt32(Original, body) != Bmd104.Checksum(Original, 0, body, layout.Seed))
-                    throw Invalid("校验和不匹配");
+                    throw Invalid(UiText.Get("校验和不匹配"));
             }
             decoded = (byte[])Original.Clone();
             for (int i = 0; i < count; i++)
@@ -82,7 +82,7 @@ namespace TitanDataStudio
                 Bmd104.Xor(decoded, pos, layout.Size);
                 if (!IsMove && !Occupied(decoded, pos)) continue;
                 int id = IsMove ? BitConverter.ToInt32(decoded, pos) : i;
-                if (id < 0 || positions.ContainsKey(id)) throw Invalid("无效或重复编号 " + id);
+                if (id < 0 || positions.ContainsKey(id)) throw Invalid(UiText.Get("无效或重复编号 ") + id);
                 positions.Add(id, pos);
                 if (Kind == "Quest") CheckQuestCounts(decoded, pos);
                 var row = new Dictionary<string, string>();
@@ -150,7 +150,7 @@ namespace TitanDataStudio
         void ValidateId(int id)
         {
             if (id < 0 || (!IsMove && id >= layout.Capacity))
-                throw Invalid("编号 " + id + " 超出表容量");
+                throw Invalid(UiText.Get("编号 ") + id + UiText.Get(" 超出表容量"));
         }
 
         void Write(byte[] b, int p, BmdColumn col, string value, int id)
@@ -158,12 +158,12 @@ namespace TitanDataStudio
             int o = p + col.Offset;
             if (col.Type == BmdNumber.Text)
             {
-                if (value == null || value.IndexOf('\0') >= 0) throw Invalid(id + " " + col.Label + " 包含空字符");
+                if (value == null || value.IndexOf('\0') >= 0) throw Invalid(id + " " + UiText.SchemaLabel(col.Label) + UiText.Get(" 包含空字符"));
                 byte[] data;
                 try { data = Encoding.GetBytes(value); }
-                catch (EncoderFallbackException) { throw Invalid(id + " " + col.Label + " 无法以 CP" + Encoding.CodePage + " 保存"); }
+                catch (EncoderFallbackException) { throw Invalid(id + " " + UiText.SchemaLabel(col.Label) + UiText.Get(" 无法以 CP") + Encoding.CodePage + UiText.Get(" 保存")); }
                 if (data.Length >= col.Length)
-                    throw Invalid(id + " " + col.Label + " 最多可用 " + (col.Length - 1) + " 字节");
+                    throw Invalid(id + " " + UiText.SchemaLabel(col.Label) + UiText.Get(" 最多可用 ") + (col.Length - 1) + UiText.Get(" 字节"));
                 Array.Copy(data, 0, b, o, data.Length);
                 b[o + data.Length] = 0;
                 return;
@@ -173,14 +173,14 @@ namespace TitanDataStudio
             long limit = col.Type == BmdNumber.MinusOne ? max - 1 : max;
             long min = col.Type == BmdNumber.MinusOne ? -1 : 0;
             if (!long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out n) || n < min || n > limit)
-                throw Invalid(id + " " + col.Label + " 应为 " + min + " 至 " + limit + " 之间的整数");
+                throw Invalid(id + " " + UiText.SchemaLabel(col.Label) + UiText.Get(" 应为 ") + min + UiText.Get(" 至 ") + limit + UiText.Get(" 之间的整数"));
             for (int i = 0; i < col.Length; i++) b[o+i] = (byte)(n >> (i*8));
         }
 
         void CheckQuestCounts(byte[] b, int p)
         {
             if (BitConverter.ToUInt16(b, p) > 16 || BitConverter.ToUInt16(b, p + 2) > 16)
-                throw Invalid("单个任务最多容纳 16 个目标和 16 个条件");
+                throw Invalid(UiText.Get("单个任务最多容纳 16 个目标和 16 个条件"));
         }
 
         void ActivateNewQuestEntries(byte[] record, int originalPos)
@@ -204,13 +204,13 @@ namespace TitanDataStudio
             foreach (var col in layout.Columns)
             {
                 string value;
-                if (!row.TryGetValue(col.Key, out value)) throw Invalid(id + " 缺少 " + col.Label);
+                if (!row.TryGetValue(col.Key, out value)) throw Invalid(id + UiText.Get(" 缺少 ") + UiText.SchemaLabel(col.Label));
                 // Preserve the exact original text bytes, padding and terminator on unrelated edits.
                 if (!existing || value != Read(decoded, source, col)) Write(record, 0, col, value, id);
             }
             if (Kind == "Quest") ActivateNewQuestEntries(record, existing ? source : -1);
             if (IsMove) Array.Copy(BitConverter.GetBytes(id), record, 4);
-            else if (!Occupied(record, 0)) throw Invalid(id + " 与空槽相同，请填写记录内容");
+            else if (!Occupied(record, 0)) throw Invalid(id + UiText.Get(" 与空槽相同，请填写记录内容"));
             Bmd104.Xor(record, 0, record.Length);
             return record;
         }
@@ -229,7 +229,7 @@ namespace TitanDataStudio
             var offsets=positions.ToArray();
             Func<int,int> newId=i=>ids.ContainsKey(i)?ids[i]:i;
             if(rows.Select(p=>newId(p.Key)).Distinct().Count()!=rows.Length)
-                throw Invalid("目标移动编号重复");
+                throw Invalid(UiText.Get("目标移动编号重复"));
             Rows.Clear();positions.Clear();
             foreach(var p in rows)Rows.Add(newId(p.Key),p.Value);
             foreach(var p in offsets)positions.Add(newId(p.Key),p.Value);
@@ -240,7 +240,7 @@ namespace TitanDataStudio
             byte[] bytes;
             if (IsMove)
             {
-                if (Rows.Count > layout.Capacity) throw Invalid("传送菜单最多支持 " + layout.Capacity + " 行");
+                if (Rows.Count > layout.Capacity) throw Invalid(UiText.Get("传送菜单最多支持 ") + layout.Capacity + UiText.Get(" 行"));
                 bytes = (byte[])Original.Clone();
                 int required = Offset(Rows.Count);
                 if (bytes.Length < required) Array.Resize(ref bytes, required);

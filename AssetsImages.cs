@@ -42,11 +42,11 @@ namespace TitanDataStudio
 
         private static byte[] Payload(string path)
         {
-            if (new FileInfo(path).Length > 128 * 1024 * 1024) throw new InvalidDataException("图片文件超过 128 MiB。");
+            if (new FileInfo(path).Length > 128 * 1024 * 1024) throw new InvalidDataException(UiText.T("图片文件超过 128 MiB。", "The image exceeds 128 MiB."));
             byte[] bytes = File.ReadAllBytes(path);
             int prefix = Prefix(Path.GetExtension(path));
             if (prefix == 0) return bytes;
-            if (bytes.Length < prefix + 8) throw new InvalidDataException("客户端图片缺少完整文件头。");
+            if (bytes.Length < prefix + 8) throw new InvalidDataException(UiText.T("客户端图片缺少完整文件头。", "The client image header is incomplete."));
             var payload = new byte[bytes.Length-prefix];
             Buffer.BlockCopy(bytes, prefix, payload, 0, payload.Length);
             return payload;
@@ -55,7 +55,7 @@ namespace TitanDataStudio
         private static int PixelCount(int width, int height)
         {
             long count = (long)width * height;
-            if (width < 1 || height < 1 || count > 16777216) throw new InvalidDataException("图片尺寸无效或超过 1600 万像素。");
+            if (width < 1 || height < 1 || count > 16777216) throw new InvalidDataException(UiText.T("图片尺寸无效或超过 1600 万像素。", "Invalid image dimensions or more than 16 megapixels."));
             return (int)count;
         }
 
@@ -89,7 +89,7 @@ namespace TitanDataStudio
         {
             if (bytes.Length < 18 || bytes[1] != 0 || (bytes[2] != 2 && bytes[2] != 10) ||
                 (bytes[16] != 24 && bytes[16] != 32) || (bytes[17] & 192) != 0)
-                throw new InvalidDataException("仅支持未索引的 24/32 位 TGA（原始或 RLE）。");
+                throw new InvalidDataException(UiText.T("仅支持未索引的 24/32 位 TGA（原始或 RLE）。", "Use a 24-bit or 32-bit true-color TGA, either uncompressed or RLE."));
             int width = BitConverter.ToUInt16(bytes, 12), height = BitConverter.ToUInt16(bytes, 14);
             int[] pixels = new int[PixelCount(width, height)];
             bool top = (bytes[17] & 32) != 0, right = (bytes[17] & 16) != 0;
@@ -100,18 +100,18 @@ namespace TitanDataStudio
                 bool repeat = false;
                 if (bytes[2] == 10)
                 {
-                    if (pos >= bytes.Length) throw new EndOfStreamException("TGA RLE 包头缺失。");
+                    if (pos >= bytes.Length) throw new EndOfStreamException(UiText.T("TGA RLE 包头缺失。", "Missing TGA RLE packet header."));
                     int header = bytes[pos++];
                     repeat = header >= 128;
                     run = (header & 127) + 1;
                 }
-                if (run > pixels.Length - outPos) throw new InvalidDataException("TGA RLE 超出图片边界。");
+                if (run > pixels.Length - outPos) throw new InvalidDataException(UiText.T("TGA RLE 超出图片边界。", "The TGA RLE run extends past the end of the image."));
                 int color = 0;
                 for (int i = 0; i < run; ++i, ++outPos)
                 {
                     if (i == 0 || !repeat)
                     {
-                        if (pos > bytes.Length-bpp) throw new EndOfStreamException("TGA 像素数据缺失。");
+                        if (pos > bytes.Length-bpp) throw new EndOfStreamException(UiText.T("TGA 像素数据缺失。", "Missing TGA pixel data."));
                         int alpha = bpp == 4 ? bytes[pos+3] : 255;
                         color = alpha << 24 | bytes[pos+2] << 16 | bytes[pos+1] << 8 | bytes[pos];
                         pos += bpp;
@@ -168,7 +168,7 @@ namespace TitanDataStudio
                 else if (format == ".jpg") bitmap.Save(stream, ImageFormat.Jpeg);
                 else if (format == ".bmp") bitmap.Save(stream, ImageFormat.Bmp);
                 else if (format == ".png") bitmap.Save(stream, ImageFormat.Png);
-                else throw new InvalidDataException("未知的图片输出格式 " + format);
+                else throw new InvalidDataException(UiText.T("未知的图片输出格式 ", "Unknown image output format: ") + format);
                 return stream.ToArray();
             }
         }
@@ -184,7 +184,7 @@ namespace TitanDataStudio
             }
             int prefix = Prefix(outputExtension);
             if (prefix == 0) return payload;
-            if (payload.Length < prefix) throw new InvalidDataException("图片数据过短。");
+            if (payload.Length < prefix) throw new InvalidDataException(UiText.T("图片数据过短。", "The image data is too short."));
             var result = new byte[prefix + payload.Length];
             Buffer.BlockCopy(payload, 0, result, 0, prefix);
             Buffer.BlockCopy(payload, 0, result, prefix, payload.Length);

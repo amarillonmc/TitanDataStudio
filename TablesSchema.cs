@@ -50,7 +50,7 @@ namespace TitanDataStudio
                 case "MoveReq": return Moves();
                 case "Skill": return Skills();
                 case "Quest": return Quests();
-                default: throw new ArgumentException("未知主表 " + kind);
+                default: throw new ArgumentException(UiText.Get("未知主表 ") + kind);
             }
         }
 

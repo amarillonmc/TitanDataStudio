@@ -16,9 +16,9 @@ namespace TitanDataStudio
         }
         internal static byte[] Bytes(Encoding enc,string s,int limit,string label)
         {
-            if(s.IndexOf('\0')>=0) throw new InvalidDataException(label+" 含有 NUL 字符。");
+            if(s.IndexOf('\0')>=0) throw new InvalidDataException(label+UiText.Get(" 含有 NUL 字符。"));
             var bytes=enc.GetBytes(s);
-            if(bytes.Length>limit) throw new InvalidDataException(label+" 需要 "+bytes.Length+" 字节，上限为 "+limit+"。");
+            if(bytes.Length>limit) throw new InvalidDataException(label+UiText.Get(" 需要 ")+bytes.Length+UiText.Get(" 字节，上限为 ")+limit+UiText.T("。","."));
             return bytes;
         }
         internal static string ReadString(Encoding enc,byte[] bytes,int start,int length)
@@ -43,9 +43,9 @@ namespace TitanDataStudio
                 int count=int.MaxValue;
                 if(Global)
                 {
-                    if(r.ReadUInt16()!=0x5447) throw new InvalidDataException("缺少 GT 文件头。");
+                    if(r.ReadUInt16()!=0x5447) throw new InvalidDataException(UiText.Get("缺少 GT 文件头。"));
                     count=r.ReadInt32();
-                    if(count<0 || count>(Original.Length-6)/8) throw new InvalidDataException("无效的 GT 记录数。");
+                    if(count<0 || count>(Original.Length-6)/8) throw new InvalidDataException(UiText.Get("无效的 GT 记录数。"));
                 }
                 while(r.BaseStream.Position<Original.Length && order.Count<count)
                 {
@@ -53,25 +53,25 @@ namespace TitanDataStudio
                     var h=r.ReadBytes(header); if(h.Length<header) throw new EndOfStreamException();
                     if(!Global) Bmd104.Xor(h,0,h.Length);
                     int id=BitConverter.ToInt32(h,0), len=Global?BitConverter.ToInt32(h,4):BitConverter.ToUInt16(h,4);
-                    if(id<0 || len<0 || len>Original.Length-r.BaseStream.Position) throw new InvalidDataException("变长文本边界无效。");
+                    if(id<0 || len<0 || len>Original.Length-r.BaseStream.Position) throw new InvalidDataException(UiText.Get("变长文本边界无效。"));
                     var body=r.ReadBytes(len); Bmd104.Xor(body,0,len);
                     var value=LocalText.ReadString(Encoding,body,0,len);
                     order.Add(id); raw.Add(id,new ArraySegment<byte>(Original,start,header+len)); texts.Add(id,value);
                     Rows.Add(id,new Dictionary<string,string>{{"Text",value}});
                 }
-                if((Global && order.Count!=count) || r.BaseStream.Position!=Original.Length) throw new InvalidDataException("文本数量与文件长度不一致。");
+                if((Global && order.Count!=count) || r.BaseStream.Position!=Original.Length) throw new InvalidDataException(UiText.Get("文本数量与文件长度不一致。"));
             }
         }
         public override Dictionary<string,string> NewRow(int id)
         {
-            if(id<0) throw new ArgumentOutOfRangeException("id","文本编号越界。");
+            if(id<0) throw new ArgumentOutOfRangeException("id",UiText.Get("文本编号越界。"));
             return new Dictionary<string,string>{{"Text",""}};
         }
         public override void ValidateRow(int id,Dictionary<string,string> row)
         {
             string old;
             if(!texts.TryGetValue(id,out old) || old!=row["Text"])
-                LocalText.Bytes(Encoding,row["Text"],Global?int.MaxValue:65534,"文本 #"+id);
+                LocalText.Bytes(Encoding,row["Text"],Global?int.MaxValue:65534,UiText.Get("文本 #")+id);
         }
         public override byte[] Encode()
         {
@@ -88,7 +88,7 @@ namespace TitanDataStudio
                     {
                         var old=raw[id]; w.Write(old.Array,old.Offset,old.Count); continue;
                     }
-                    var data=LocalText.Bytes(Encoding,str,Global?int.MaxValue:65534,"文本 "+id);
+                    var data=LocalText.Bytes(Encoding,str,Global?int.MaxValue:65534,UiText.Get("文本 ")+id);
                     if(!Global) Array.Resize(ref data,data.Length+1);
                     var header=new byte[Global?8:6];
                     Buffer.BlockCopy(BitConverter.GetBytes(id),0,header,0,4);
@@ -167,24 +167,24 @@ namespace TitanDataStudio
                     size=372;header=4;seed=0xE2F1;titleOffset=112;
                     if(Original.Length<8)throw new EndOfStreamException();
                     capacity=BitConverter.ToInt32(Original,0);
-                    if(capacity<0 || capacity!=(Original.Length-8)/size)throw new InvalidDataException("元素宝石记录数无效。");
+                    if(capacity<0 || capacity!=(Original.Length-8)/size)throw new InvalidDataException(UiText.Get("元素宝石记录数无效。"));
                     Add("Text","元素属性说明",112,256,true);break;
                 case "BuffEffect":
                     size=158;header=4;seed=0xE2F1;titleOffset=5;
                     if(Original.Length<8)throw new EndOfStreamException();
                     capacity=BitConverter.ToInt32(Original,0);
-                    if(capacity<0 || capacity!=(Original.Length-8)/size)throw new InvalidDataException("状态效果记录数无效。");
+                    if(capacity<0 || capacity!=(Original.Length-8)/size)throw new InvalidDataException(UiText.Get("状态效果记录数无效。"));
                     Add("Icon","图标编号",2,1);Add("FlagA","标志 A",3,1);Add("FlagB","标志 B",4,1);
                     Add("Name","名称",5,51,true);Add("FlagC","标志 C",56,1);Add("FlagD","标志 D",57,1);
                     Add("Description","说明",58,100,true);break;
                 case "NpcName":
                     size=264;capacity=Original.Length/size;titleOffset=8;
                     Add("Type","类别",4,4,false,true);Add("Name","NPC 名称",8,256,true);break;
-                default: throw new InvalidDataException("未知语言表 "+kind);
+                default: throw new InvalidDataException(UiText.Get("未知语言表 ")+kind);
             }
-            if(Original.Length!=header+size*capacity+(seed==0?0:4)) throw new InvalidDataException("文件长度与 Mu76573 的 "+kind+" 格式不符。");
+            if(Original.Length!=header+size*capacity+(seed==0?0:4)) throw new InvalidDataException(UiText.Get("文件长度与 Mu76573 的 ")+kind+UiText.Get(" 格式不符。"));
             if(seed!=0 && Bmd104.Checksum(Original,header,size*capacity,seed)!=BitConverter.ToUInt32(Original,header+size*capacity))
-                throw new InvalidDataException(kind+" 校验和不符。");
+                throw new InvalidDataException(kind+UiText.Get(" 校验和不符。"));
             bool ended=false;
             for(int i=0;i<capacity;i++)
             {
@@ -194,7 +194,7 @@ namespace TitanDataStudio
                     if(!Sparse) ended=true;
                     continue;
                 }
-                if(ended) throw new InvalidDataException(kind+" 在空记录之后仍有数据。");
+                if(ended) throw new InvalidDataException(kind+UiText.Get(" 在空记录之后仍有数据。"));
                 int id=Sparse?i:ReadId(data);
                 var row=columns.ToDictionary(c=>c.Field.Key,c=>Read(c,data));
                 slots.Add(id,i); Rows.Add(id,row); loaded.Add(id,new Dictionary<string,string>(row));
@@ -224,10 +224,10 @@ namespace TitanDataStudio
         }
         public override Dictionary<string,string> NewRow(int id)
         {
-            if(Kind=="PentagramJewelOptionValue")throw new InvalidOperationException("此表可翻译已有元素属性。");
+            if(Kind=="PentagramJewelOptionValue")throw new InvalidOperationException(UiText.Get("此表可翻译已有元素属性。"));
             int max=Kind=="ItemTooltip"?8191:Sparse?capacity-1:(Kind=="NpcName"||Kind=="MasterSkillTooltip"||Kind=="HelpData")?int.MaxValue:32767;
-            if(id<0 || id>max) throw new ArgumentOutOfRangeException("id","模板或记录编号越界。");
-            if(!Sparse && !Unbounded && Rows.Count>=capacity && !Rows.ContainsKey(id)) throw new InvalidDataException("表中已没有空位。");
+            if(id<0 || id>max) throw new ArgumentOutOfRangeException("id",UiText.Get("模板或记录编号越界。"));
+            if(!Sparse && !Unbounded && Rows.Count>=capacity && !Rows.ContainsKey(id)) throw new InvalidDataException(UiText.Get("表中已没有空位。"));
             return Fields.ToDictionary(f=>f.Key,f=>f.IsText?"":f.Key.StartsWith("Line")||f.Key=="LevelBase"||f.Key=="Function"?"-1":"0");
         }
         void Write(Column c,byte[] data,string value)
@@ -238,10 +238,10 @@ namespace TitanDataStudio
                 Array.Clear(data,c.Offset,c.Size);Buffer.BlockCopy(bytes,0,data,c.Offset,bytes.Length);return;
             }
             int n;
-            if(!int.TryParse(value,out n)) throw new InvalidDataException(c.Field.Label+" 需要整数。");
+            if(!int.TryParse(value,out n)) throw new InvalidDataException(c.Field.Label+UiText.Get(" 需要整数。"));
             checked
             {
-                if(c.Field.Key=="AnswerCount" && (n<0 || n>10))throw new InvalidDataException("对话选项数应为 0–10。");
+                if(c.Field.Key=="AnswerCount" && (n<0 || n>10))throw new InvalidDataException(UiText.Get("对话选项数应为 0–10。"));
                 if(c.Size==1) data[c.Offset]=(byte)n;
                 else if(c.Size==2) Buffer.BlockCopy(c.Signed?BitConverter.GetBytes((short)n):BitConverter.GetBytes((ushort)n),0,data,c.Offset,2);
                 else Buffer.BlockCopy(BitConverter.GetBytes(n),0,data,c.Offset,4);
@@ -257,14 +257,14 @@ namespace TitanDataStudio
                 var value=row[c.Field.Key];
                 if(prior!=null && prior[c.Field.Key]==value)continue;
                 try {Write(c,data,value);}
-                catch(OverflowException ex){throw new InvalidDataException(Kind+" #"+id+" · "+c.Field.Label+" 的数值超出文件字段范围。",ex);}
+                catch(OverflowException ex){throw new InvalidDataException(Kind+" #"+id+" · "+c.Field.Label+UiText.Get(" 的数值超出文件字段范围。"),ex);}
             }
             if(!Unbounded && Kind!="HelpData" && string.IsNullOrEmpty(row[columns.First(c=>c.Offset==titleOffset).Field.Key]))
-                throw new InvalidDataException(Kind+" #"+id+" 必须有标题或正文。");
+                throw new InvalidDataException(Kind+" #"+id+UiText.Get(" 必须有标题或正文。"));
         }
         public override byte[] Encode()
         {
-            if(slots.Keys.Any(id=>!Rows.ContainsKey(id))) throw new InvalidOperationException("此表不支持删除已用记录。");
+            if(slots.Keys.Any(id=>!Rows.ContainsKey(id))) throw new InvalidOperationException(UiText.Get("此表不支持删除已用记录。"));
             int next=Unbounded?capacity:slots.Count;
             var bytes=(byte[])Original.Clone();
             if(Unbounded) Array.Resize(ref bytes,header+Rows.Count*size+(seed==0?0:4));
@@ -274,7 +274,7 @@ namespace TitanDataStudio
                 int slot;
                 bool exists=slots.TryGetValue(p.Key,out slot);
                 if(!exists) slot=Sparse?p.Key:next++;
-                if(slot<0 || (!Unbounded && slot>=capacity)) throw new InvalidDataException(Kind+" 没有可用槽位。");
+                if(slot<0 || (!Unbounded && slot>=capacity)) throw new InvalidDataException(Kind+UiText.Get(" 没有可用槽位。"));
                 if(exists && columns.All(c=>loaded[p.Key][c.Field.Key]==p.Value[c.Field.Key])) continue;
                 var data=exists?Record(slot):new byte[size];
                 if(!exists && !Sparse)
@@ -288,7 +288,7 @@ namespace TitanDataStudio
                 }
                 foreach(var c in columns)
                     if(!exists || loaded[p.Key][c.Field.Key]!=p.Value[c.Field.Key]) Write(c,data,p.Value[c.Field.Key]);
-                if(!Unbounded && data[titleOffset]==0 && !(Kind=="HelpData" && BitConverter.ToInt32(data,0)!=0)) throw new InvalidDataException(Kind+" #"+p.Key+" 必须有标题或正文。");
+                if(!Unbounded && data[titleOffset]==0 && !(Kind=="HelpData" && BitConverter.ToInt32(data,0)!=0)) throw new InvalidDataException(Kind+" #"+p.Key+UiText.Get(" 必须有标题或正文。"));
                 Bmd104.Xor(data,0,size); Buffer.BlockCopy(data,0,bytes,header+slot*size,size);
             }
             if(seed!=0) Buffer.BlockCopy(BitConverter.GetBytes(Bmd104.Checksum(bytes,header,bytes.Length-header-4,seed)),0,bytes,bytes.Length-4,4);
@@ -307,14 +307,14 @@ namespace TitanDataStudio
         internal SlideTable(string path,Encoding enc)
         {
             Kind="Slide";Path=path;Encoding=enc;Original=File.ReadAllBytes(path);
-            if(Original.Length!=41008)throw new InvalidDataException("滚动提示表长度不符。");
+            if(Original.Length!=41008)throw new InvalidDataException(UiText.Get("滚动提示表长度不符。"));
             decoded=(byte[])Original.Clone();Bmd104.Xor(decoded,0,decoded.Length);
             Fields.Add(new Field("Level","等级界限"));
             for(int i=0;i<32;i++) Fields.Add(new Field("Message"+i,"提示 "+(i+1),true));
             for(int g=0;g<5;g++)
             {
                 int at=8+g*GroupWidth,count=BitConverter.ToInt32(decoded,at+4);
-                if(count<0 || count>32)throw new InvalidDataException("滚动提示条数无效。");
+                if(count<0 || count>32)throw new InvalidDataException(UiText.Get("滚动提示条数无效。"));
                 var row=new Dictionary<string,string>{{"Level",BitConverter.ToInt32(decoded,at).ToString()}};
                 for(int i=0;i<32;i++)row.Add("Message"+i,i<count?LocalText.ReadString(enc,decoded,at+8+i*TextWidth,TextWidth):"");
                 Rows.Add(g,row);
@@ -322,7 +322,7 @@ namespace TitanDataStudio
         }
         public override Dictionary<string,string> NewRow(int id)
         {
-            throw new InvalidDataException("此 MAIN 固定使用 5 个分组。可在现有分组追加提示。");
+            throw new InvalidDataException(UiText.Get("此 MAIN 固定使用 5 个分组。可在现有分组追加提示。"));
         }
         public override byte[] Encode()
         {
@@ -336,7 +336,7 @@ namespace TitanDataStudio
                     int pos=at+8+i*TextWidth;var text=p.Value["Message"+i];
                     if(text!=(i<oldCount?LocalText.ReadString(Encoding,decoded,pos,TextWidth):""))
                     {
-                        var value=LocalText.Bytes(Encoding,text,TextWidth-1,"提示 "+(i+1));
+                        var value=LocalText.Bytes(Encoding,text,TextWidth-1,UiText.Get("提示 ")+(i+1));
                         Array.Clear(data,pos,TextWidth);Buffer.BlockCopy(value,0,data,pos,value.Length);
                         if(i>=newCount && value.Length>0)newCount=i+1;
                     }

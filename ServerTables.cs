@@ -45,7 +45,7 @@ namespace TitanDataStudio
                     if (!key.Equals(entry[0], StringComparison.OrdinalIgnoreCase) &&
                         !(kind == "ItemAddOption" && key.Equals("Data35", StringComparison.OrdinalIgnoreCase))) continue;
                     string configured = line.Substring(eq + 1).Split(';')[0].Trim().Trim('"');
-                    if (configured.Length == 0) throw new InvalidDataException(ini + " 的 " + entry[0] + " 为空。");
+                    if (configured.Length == 0) throw new InvalidDataException(ini + UiText.Get(" 的 ") + entry[0] + UiText.Get(" 为空。"));
                     paths[key] = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(ini), configured));
                 }
                 string active;
@@ -53,7 +53,7 @@ namespace TitanDataStudio
                 string extra;
                 if (kind == "ItemAddOption" && paths.TryGetValue("Data35", out extra) &&
                     !active.Equals(extra, StringComparison.OrdinalIgnoreCase))
-                    throw new InvalidDataException("Data34 和 Data35 指向不同文件。当前 ItemAddOption 配对需要此服使用同一份三段配置。");
+                    throw new InvalidDataException(UiText.Get("Data34 和 Data35 指向不同文件。当前 ItemAddOption 配对需要此服使用同一份三段配置。"));
                 return active;
             }
             return fallback;
@@ -142,7 +142,7 @@ namespace TitanDataStudio
                     if (c == ' ' || c == '\t' || c == '\f' || c == '\v') { pos++; continue; }
                     if (pos + 1 < line.Raw.Length && c == '/' && line.Raw[pos + 1] == '/') break;
                     Match token = Token.Match(line.Raw, pos);
-                    if (!token.Success || token.Index != pos) throw Error(lines.Count, "引号或字段无效");
+                    if (!token.Success || token.Index != pos) throw Error(lines.Count, UiText.Get("引号或字段无效"));
                     line.Tokens.Add(token);
                     pos += token.Length;
                 }
@@ -153,7 +153,7 @@ namespace TitanDataStudio
 
         private InvalidDataException Error(int line, string message)
         {
-            return new InvalidDataException(System.IO.Path.GetFileName(Path) + " 第 " + (line + 1) + " 行：" + message);
+            return new InvalidDataException(System.IO.Path.GetFileName(Path) + UiText.Get(" 第 ") + (line + 1) + UiText.Get(" 行：") + message);
         }
 
         private void Register(IEnumerable<string> keys)
@@ -166,7 +166,7 @@ namespace TitanDataStudio
         {
             int id;
             if (!int.TryParse(lines[index].Tokens[0].Value, NumberStyles.None, CultureInfo.InvariantCulture, out id))
-                throw Error(index, "编号无效");
+                throw Error(index, UiText.Get("编号无效"));
             return id;
         }
 
@@ -182,26 +182,26 @@ namespace TitanDataStudio
                 {
                     if ((Grouped || options) && group >= 0) { groupEnds[group] = i; group = -1; }
                     else if (!Grouped && !options) { flatEnd = i; break; }
-                    else throw Error(i, "多余的 end");
+                    else throw Error(i, UiText.Get("多余的 end"));
                     continue;
                 }
                 int number = IdAt(i);
                 if ((Grouped || options) && group < 0)
                 {
                     int max = options ? 2 : 15;
-                    if (number > max || line.Tokens.Count != 1) throw Error(i, "分组应为 0–" + max);
+                    if (number > max || line.Tokens.Count != 1) throw Error(i, UiText.Get("分组应为 0–") + max);
                     group = number;
                     continue;
                 }
-                if (Grouped && number >= 512) throw Error(i, "组内编号必须小于 512");
+                if (Grouped && number >= 512) throw Error(i, UiText.Get("组内编号必须小于 512"));
                 int id = Grouped ? group * 512 + number : number;
                 if (options)
                 {
                     int sub;
                     if (number > 15 || line.Tokens.Count < 2 || !int.TryParse(line.Tokens[1].Value, out sub) || sub < 0 || sub > 511)
-                        throw Error(i, "物品组内号无效");
+                        throw Error(i, UiText.Get("物品组内号无效"));
                     id = number * 512 + sub;
-                    if (Rows.ContainsKey(id)) throw Error(i, "同一物品的多个附加效果定义不能配对到同一 BMD 槽位");
+                    if (Rows.ContainsKey(id)) throw Error(i, UiText.Get("同一物品的多个附加效果定义不能配对到同一 BMD 槽位"));
                     line.Section = group;
                 }
                 ServerSchema.ValidateId(Kind, id);
@@ -223,8 +223,8 @@ namespace TitanDataStudio
                     row.Remove("Count");
                 }
             }
-            if ((Grouped || options) && group != -1) throw Error(lines.Count - 1, "分组缺少 end");
-            if (Kind == "MoveReq" && Rows.Count > 512) throw new InvalidDataException("传送配置超出 GameServer 的 512 条容量。");
+            if ((Grouped || options) && group != -1) throw Error(lines.Count - 1, UiText.Get("分组缺少 end"));
+            if (Kind == "MoveReq" && Rows.Count > 512) throw new InvalidDataException(UiText.Get("传送配置超出 GameServer 的 512 条容量。"));
         }
 
         private static bool IsEnd(Line line) { return line.Tokens.Count == 1 && line.Tokens[0].Value == "end"; }
@@ -233,7 +233,7 @@ namespace TitanDataStudio
         {
             Line line = lines[index];
             if (line.Tokens.Count != keys.Length + skip)
-                throw Error(index, "应有 " + (keys.Length + skip) + " 个字段，实际为 " + line.Tokens.Count);
+                throw Error(index, UiText.Get("应有 ") + (keys.Length + skip) + UiText.Get(" 个字段，实际为 ") + line.Tokens.Count);
             line.Id = id;
             line.Record = row;
             line.Skip = skip;
@@ -246,7 +246,7 @@ namespace TitanDataStudio
                 {
                     int value;
                     if (!int.TryParse(token.Value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out value))
-                        throw Error(index, key + " 应为整数");
+                        throw Error(index, key + UiText.Get(" 应为整数"));
                     row[key] = value.ToString(CultureInfo.InvariantCulture);
                     continue;
                 }
@@ -269,7 +269,7 @@ namespace TitanDataStudio
                 if (section < 0)
                 {
                     section = IdAt(i);
-                    if (line.Tokens.Count != 1 || section > 1) throw Error(i, "未知任务段");
+                    if (line.Tokens.Count != 1 || section > 1) throw Error(i, UiText.Get("未知任务段"));
                     marker = i;
                     continue;
                 }
@@ -277,12 +277,12 @@ namespace TitanDataStudio
                 {
                     id = IdAt(i);
                     ServerSchema.ValidateId(Kind, id);
-                    if (questEnds.ContainsKey(id * 2 + section)) throw Error(i, "重复任务段");
+                    if (questEnds.ContainsKey(id * 2 + section)) throw Error(i, UiText.Get("重复任务段"));
                     if (!Rows.ContainsKey(id)) Rows.Add(id, NewRow(id));
                     originalIds.Add(id);
                     line.Id = lines[marker].Id = id;
                     if (section == 0) Bind(i, id, Rows[id], ServerSchema.Columns(Kind, 0), 1);
-                    else if (line.Tokens.Count != 1) throw Error(i, "条件段须先给出任务 ID");
+                    else if (line.Tokens.Count != 1) throw Error(i, UiText.Get("条件段须先给出任务 ID"));
                     child = 0;
                     continue;
                 }
@@ -294,15 +294,15 @@ namespace TitanDataStudio
                     section = id = -1;
                     continue;
                 }
-                if (child >= 10) throw Error(i, "一个任务最多有 10 个目标和 10 个条件");
+                if (child >= 10) throw Error(i, UiText.Get("一个任务最多有 10 个目标和 10 个条件"));
                 line.Section = section;
                 line.Child = child;
                 Bind(i, id, Rows[id], ServerSchema.ChildColumns(section, child), 0);
                 child++;
             }
-            if (section != -1) throw Error(lines.Count - 1, "任务段不完整或缺少 end");
+            if (section != -1) throw Error(lines.Count - 1, UiText.Get("任务段不完整或缺少 end"));
             foreach (int key in Rows.Keys)
-                if (!questEnds.ContainsKey(key * 2)) throw new InvalidDataException("任务 " + key + " 缺少主段。");
+                if (!questEnds.ContainsKey(key * 2)) throw new InvalidDataException(UiText.Get("任务 ") + key + UiText.Get(" 缺少主段。"));
         }
 
         private static string CountKey(int section) { return section == 0 ? "ObjectiveCount" : "ConditionCount"; }
@@ -330,7 +330,7 @@ namespace TitanDataStudio
         {
             int n;
             if (!int.TryParse(row[CountKey(section)], out n) || n < 0 || n > 10)
-                throw new InvalidDataException("GameServer 的任务目标数和条件数均须为 0–10。");
+                throw new InvalidDataException(UiText.Get("GameServer 的任务目标数和条件数均须为 0–10。"));
             return n;
         }
 
@@ -340,16 +340,16 @@ namespace TitanDataStudio
             {
                 int n;
                 if (!int.TryParse(value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out n))
-                    throw new InvalidDataException(key + " 应为整数。");
+                    throw new InvalidDataException(key + UiText.Get(" 应为整数。"));
                 return n.ToString(CultureInfo.InvariantCulture);
             }
             if (string.IsNullOrWhiteSpace(value) || value.IndexOfAny(new[] { '\r', '\n', '\t', '"', '\0' }) >= 0)
-                throw new InvalidDataException(key + " 必须是非空单行文本，不能包含引号或制表符。");
+                throw new InvalidDataException(key + UiText.Get(" 必须是非空单行文本，不能包含引号或制表符。"));
             byte[] encoded;
             try { encoded = Encoding.GetBytes(value); }
-            catch (EncoderFallbackException ex) { throw new InvalidDataException(key + " 含有服务端码页 " + Encoding.CodePage + " 无法表示的字符。", ex); }
+            catch (EncoderFallbackException ex) { throw new InvalidDataException(key + UiText.Get(" 含有服务端码页 ") + Encoding.CodePage + UiText.Get(" 无法表示的字符。"), ex); }
             int capacity = Kind == "Item" ? 31 : 49; // GameServer's char[32] or char[50], including NUL.
-            if (encoded.Length > capacity) throw new InvalidDataException(key + " 超过服务端的 " + capacity + " 字节限制：" + value);
+            if (encoded.Length > capacity) throw new InvalidDataException(key + UiText.Get(" 超过服务端的 ") + capacity + UiText.Get(" 字节限制：") + value);
             string raw = Bytes.GetString(encoded);
             if (quoted || !Regex.IsMatch(raw, @"^[A-Za-z][A-Za-z0-9_.]*$")) return "\"" + raw + "\"";
             return raw;
@@ -414,7 +414,7 @@ namespace TitanDataStudio
                     ServerSchema.ValidateNumber(Kind, key, number);
                     if (optionSection == 0 && ((key.StartsWith("Option", StringComparison.Ordinal) && number > 255) ||
                         (key.StartsWith("Value", StringComparison.Ordinal) && (number < 0 || number > 65535))))
-                        throw new InvalidDataException("380 装备的效果类型必须在 0–255 之间，数值在 0–65535 之间。");
+                        throw new InvalidDataException(UiText.Get("380 装备的效果类型必须在 0–255 之间，数值在 0–65535 之间。"));
                 }
             }
         }
@@ -423,7 +423,7 @@ namespace TitanDataStudio
         {
             int section;
             if (!int.TryParse(row["Section"], out section) || section < 0 || section > 2)
-                throw new InvalidDataException("物品附加效果分段应为 0、1 或 2。");
+                throw new InvalidDataException(UiText.Get("物品附加效果分段应为 0、1 或 2。"));
             return section;
         }
 
@@ -435,9 +435,9 @@ namespace TitanDataStudio
         public override byte[] Encode()
         {
             if (Kind == "ItemAddOption" && Rows.Values.Count(row => OptionSection(row) != 0) > 100)
-                throw new InvalidDataException("GameServer 的附加效果第 1、2 段合计最多 100 条。");
+                throw new InvalidDataException(UiText.Get("GameServer 的附加效果第 1、2 段合计最多 100 条。"));
             if (Kind == "MoveReq" && lines.Count(l => l.Keys != null && Rows.ContainsKey(l.Id)) + Rows.Keys.Count(id => !originalIds.Contains(id)) > 512)
-                throw new InvalidDataException("传送配置超出 GameServer 的 512 条容量。");
+                throw new InvalidDataException(UiText.Get("传送配置超出 GameServer 的 512 条容量。"));
             var insert = new Dictionary<int, List<string>>();
             var missingGroups = new SortedDictionary<int, List<string>>();
             foreach (var pair in Rows)

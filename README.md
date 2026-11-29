@@ -10,12 +10,15 @@ Mu76573 / MAIN 1.04D 的独立 Windows x86 数据编辑器。左侧选择数据�
 ClientRoot=D:\MU\Client
 ServerRoot=D:\MU\Server
 Language=Chn
+UILanguage=zh-CN
 CodePage.Chn=936
 CodePage.Eng=1252
 CodePage.Por=1252
 CodePage.Spn=1252
 CodePage.Server=936
 ```
+
+窗口右上角的「界面语言 / Interface language」可立即切换简体中文和 English，选择保存在当前 INI 的 `UILanguage` 中（`zh-CN` 或 `en-US`）。工具栏的「数据语言 / Data language」单独选择正在编辑的客户端文件。界面切换会保留当前记录、筛选条件和待保存的修改。
 
 客户端根目录包含 `Data\Local`。服务端根目录包含 `GameServer\SCF_Connect.ini` 与 `Data`。相对路径以当前 INI 所在目录为基准。随构建提供的配置指向工作区内 `TTBuild\runtime` 的运行包，验证脚本另用临时副本。服务端的套装文本实际使用 CP936，例如方案 1 为「战士的」。
 

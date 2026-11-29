@@ -56,7 +56,7 @@ namespace TitanDataStudio
             if (row == null || !row.TryGetValue(key, out v)) return 0;
             int n;
             if (!int.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out n))
-                throw new FormatException(key + " 需要整数。");
+                throw new FormatException(key + UiText.Get(" 需要整数。"));
             return n;
         }
 
@@ -64,17 +64,17 @@ namespace TitanDataStudio
         {
             Dictionary<string,string> template;
             if (!work.Get("ItemTooltip", lang).Rows.TryGetValue(id, out template))
-            { result.Notes.Add("缺少普通提示模板，背包悬浮入口在此返回。"); return result; }
-            if (item == null) { result.Notes.Add("缺少基础物品属性。"); return result; }
+            { result.Notes.Add(UiText.Get("缺少普通提示模板，背包悬浮入口在此返回。")); return result; }
+            if (item == null) { result.Notes.Add(UiText.Get("缺少基础物品属性。")); return result; }
             int levelBase = N(template,"LevelBase");
             bool variant = levelBase >= 0;
-            result.Templates = "物品 #" + id;
+            result.Templates = UiText.Get("物品 #") + id;
             if (variant)
             {
                 int variantId = levelBase + (id == 13*512+37 ? state.Fenrir : state.Level);
-                result.Templates += "  ·  等级模板 #" + variantId;
+                result.Templates += UiText.Get("  ·  等级模板 #") + variantId;
                 if (!work.Get("ItemLevelTooltip", lang).Rows.TryGetValue(variantId, out template))
-                { result.Notes.Add("缺少等级模板 #" + variantId + "，MAIN 在绘制前返回。"); return result; }
+                { result.Notes.Add(UiText.Get("缺少等级模板 #") + variantId + UiText.Get("，MAIN 在绘制前返回。")); return result; }
             }
             string title = template["Name"];
             int color = N(template,"Color");
@@ -88,7 +88,7 @@ namespace TitanDataStudio
                 if (textId < 0) break;
                 Dictionary<string,string> entry;
                 if (!dict.Rows.TryGetValue(textId, out entry))
-                { result.Notes.Add("缺少文案 #" + textId); break; }
+                { result.Notes.Add(UiText.Get("缺少文案 #") + textId); break; }
                 int fn = N(entry,"Function");
                 int lineColor = N(template,"Color"+i);
                 bool skip;
@@ -96,9 +96,9 @@ namespace TitanDataStudio
                 if (skip) continue;
                 if (rendered == null)
                 {
-                    string reason=fn==224?"需要游戏内保存的位置与坐标":
-                        id==0x1a04 || id==0x1a05?"需要宠物实例等级":"此组合缺少可解析的实例值或格式参数";
-                    result.Notes.Add("文案 #" + textId + " · 功能 " + fn + " · " + reason+" · "+entry["Text"]); continue;
+                    string reason=fn==224?UiText.Get("需要游戏内保存的位置与坐标"):
+                        id==0x1a04 || id==0x1a05?UiText.Get("需要宠物实例等级"):UiText.Get("此组合缺少可解析的实例值或格式参数");
+                    result.Notes.Add(UiText.Get("文案 #") + textId + UiText.Get(" · 功能 ") + fn + " · " + reason+" · "+entry["Text"]); continue;
                 }
                 foreach (var part in rendered.Replace("\r", "").Replace('#','\n').Split('\n'))
                     if (part.Length > 0) result.Lines.Add(new TipLine(part, lineColor, N(template,"Style"+i)!=0));
@@ -279,7 +279,7 @@ namespace TitanDataStudio
         readonly TextBox detail = new TextBox();
         readonly TableLayoutPanel inputs = new TableLayoutPanel();
         readonly Dictionary<string,NumericUpDown> values = new Dictionary<string,NumericUpDown>();
-        readonly CheckBox luck = new CheckBox {Text="幸运属性", AutoSize=true};
+        readonly CheckBox luck = new CheckBox {Text=UiText.Get("幸运属性"), AutoSize=true};
         readonly Font normalFont, boldFont;
         static readonly Color[] Palette = {
             Color.White, Color.FromArgb(128,178,255), Color.FromArgb(255,51,26), Color.FromArgb(255,204,26),
@@ -290,7 +290,7 @@ namespace TitanDataStudio
         internal ItemTipWindow(Work work,string lang,int id)
         {
             this.work=work; this.lang=lang; this.id=id;
-            Text="物品 Tooltip · "+Catalog.IdText("Item",id)+" · "+lang;
+            Text=UiText.Get("物品 Tooltip · ")+Catalog.IdText("Item",id)+" · "+lang;
             Size=new Size(850,620); MinimumSize=new Size(680,500); StartPosition=FormStartPosition.CenterParent;
             AutoScaleMode=AutoScaleMode.Dpi;
             var global=work.Get("Text",lang);
@@ -305,12 +305,12 @@ namespace TitanDataStudio
             inputs.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,56));inputs.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,44));
             var scroll=new Panel{Dock=DockStyle.Fill,AutoScroll=true};scroll.Controls.Add(inputs);
             grid.Controls.Add(scroll,0,0);grid.SetRowSpan(scroll,2);
-            Number("物品等级",0,0,15); Number("数量 / 使用次数",1,0,255);
-            Number("耐久（-1 满值）",-1,-1,255);
-            string[] labels={"角色等级","力量","敏捷","体力","智力","统率"};
+            Number(UiText.Get("物品等级"),0,0,15); Number(UiText.Get("数量 / 使用次数"),1,0,255);
+            Number(UiText.Get("耐久（-1 满值）"),-1,-1,255);
+            string[] labels={UiText.Get("角色等级"),UiText.Get("力量"),UiText.Get("敏捷"),UiText.Get("体力"),UiText.Get("智力"),UiText.Get("统率")};
             var defaults=new TipState(); for(int i=0;i<labels.Length;i++) Number(labels[i],defaults.Character[i],0,65535);
-            if(id>=0x1864 && id<0x1882){Number("生命上限",100,0,65535);Number("魔法上限",100,0,65535);}
-            if(id==0x1a25) Number("芬里尔变体",0,0,3);
+            if(id>=0x1864 && id<0x1882){Number(UiText.Get("生命上限"),100,0,65535);Number(UiText.Get("魔法上限"),100,0,65535);}
+            if(id==0x1a25) Number(UiText.Get("芬里尔变体"),0,0,3);
             if(id<12*512) {inputs.Controls.Add(luck,0,inputs.RowCount++);inputs.SetColumnSpan(luck,2);}
             display.Dock=DockStyle.Fill; display.ReadOnly=true;display.BorderStyle=BorderStyle.None;
             display.DetectUrls=false;display.BackColor=Color.FromArgb(16,18,23); display.ForeColor=Color.White;
@@ -338,11 +338,11 @@ namespace TitanDataStudio
             display.Clear(); detail.Clear();
             try
             {
-                var state=new TipState{Level=V("物品等级"),Quantity=V("数量 / 使用次数"),Durability=V("耐久（-1 满值）"),
-                    Character=new[]{V("角色等级"),V("力量"),V("敏捷"),V("体力"),V("智力"),V("统率")},Luck=luck.Checked,
-                    Fenrir=id==0x1a25?V("芬里尔变体"):0,
-                    MaxLife=values.ContainsKey("生命上限")?V("生命上限"):100,
-                    MaxMana=values.ContainsKey("魔法上限")?V("魔法上限"):100};
+                var state=new TipState{Level=V(UiText.Get("物品等级")),Quantity=V(UiText.Get("数量 / 使用次数")),Durability=V(UiText.Get("耐久（-1 满值）")),
+                    Character=new[]{V(UiText.Get("角色等级")),V(UiText.Get("力量")),V(UiText.Get("敏捷")),V(UiText.Get("体力")),V(UiText.Get("智力")),V(UiText.Get("统率"))},Luck=luck.Checked,
+                    Fenrir=id==0x1a25?V(UiText.Get("芬里尔变体")):0,
+                    MaxLife=values.ContainsKey(UiText.Get("生命上限"))?V(UiText.Get("生命上限")):100,
+                    MaxMana=values.ContainsKey(UiText.Get("魔法上限"))?V(UiText.Get("魔法上限")):100};
                 var result=TooltipSimulation.Build(work,lang,id,state);
                 display.AppendText("\n");
                 foreach(var line in result.Lines)
@@ -356,7 +356,7 @@ namespace TitanDataStudio
                 }
                 display.SelectionStart=0;display.ScrollToCaret();
                 var notes=new List<string>{result.Templates??""};
-                if(result.Notes.Count!=0){notes.Add("未渲染的条目");notes.AddRange(result.Notes);}
+                if(result.Notes.Count!=0){notes.Add(UiText.Get("未渲染的条目"));notes.AddRange(result.Notes);}
                 AppendSets(notes);
                 detail.Lines=notes.ToArray();
             }
@@ -373,11 +373,11 @@ namespace TitanDataStudio
                 int number=TooltipSimulation.N(assignment,key);
                 if(number<=0)continue;
                 Dictionary<string,string> set;
-                if(!sets.Rows.TryGetValue(number,out set)){notes.Add("缺少套装方案 #"+number);continue;}
-                notes.Add("套装 "+key.Substring(3)+" · "+set["Name"]+"  #"+number);
-                for(int i=0;i<12;i++) SetLine(notes,global,set,"Option"+i,"Value"+i,(2+i/2)+" 件");
-                for(int i=0;i<2;i++) SetLine(notes,global,set,"Extra"+i,"ExtraValue"+i,"扩展");
-                for(int i=0;i<5;i++) SetLine(notes,global,set,"Full"+i,"FullValue"+i,"全套");
+                if(!sets.Rows.TryGetValue(number,out set)){notes.Add(UiText.Get("缺少套装方案 #")+number);continue;}
+                notes.Add(UiText.Get("套装 ")+key.Substring(3)+" · "+set["Name"]+"  #"+number);
+                for(int i=0;i<12;i++) SetLine(notes,global,set,"Option"+i,"Value"+i,(2+i/2)+UiText.Get(" 件"));
+                for(int i=0;i<2;i++) SetLine(notes,global,set,"Extra"+i,"ExtraValue"+i,UiText.Get("扩展"));
+                for(int i=0;i<5;i++) SetLine(notes,global,set,"Full"+i,"FullValue"+i,UiText.Get("全套"));
             }
         }
         static void SetLine(List<string> notes,TableDoc global,Dictionary<string,string> set,string option,string value,string prefix)
@@ -389,7 +389,7 @@ namespace TitanDataStudio
                 op>=29&&op<=35?976+op-29:-1;
             Dictionary<string,string> row;
             string content=textId>=0 && global.Rows.TryGetValue(textId,out row)?TooltipSimulation.Format(row["Text"],n):null;
-            notes.Add(prefix+"  "+(content??("属性 "+op+"  ·  "+n)));
+            notes.Add(prefix+"  "+(content??(UiText.Get("属性 ")+op+"  ·  "+n)));
         }
     }
 }

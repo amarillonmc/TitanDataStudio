@@ -183,6 +183,54 @@ namespace TitanDataStudio
             Check(seen,"Modal window did not open from "+caption);
         }
 
+        static void ExerciseInterfaceLanguage(Studio main,int oldWidth,int savedWidth)
+        {
+            stage="switching interface language with an unsaved edit";
+            var ui=Named<ComboBox>(main,"interfaceLanguage");var data=Named<ComboBox>(main,"dataLanguage");
+            var tree=Find<TreeView>(main).Single();var grid=Find<DataGridView>(main).Single();
+            var list=Find<ListView>(main).Single();
+            Func<DataGridViewRow> width=()=>grid.Rows.Cast<DataGridViewRow>().Single(r=>((Field)r.Tag).Key=="Width");
+            grid.CurrentCell=width().Cells[1];grid.BeginEdit(true);
+            ((TextBox)grid.EditingControl).Text=oldWidth.ToString();grid.NotifyCurrentCellDirty(true);
+            ui.SelectedItem="English";Application.DoEvents();
+            Check(new Settings(ini).EnglishInterface && (string)data.SelectedItem=="Chn","Interface preference changed data language.");
+            Check(tree.Nodes[0].Text=="Client and server" && tree.Nodes.Find("Item",true)[0].Text=="Item properties" &&
+                grid.Columns[0].HeaderText=="Field" && grid.Columns[1].HeaderText=="Client","English captions were not refreshed.");
+            Check(width().Cells[0].Value.ToString()=="Inventory width" && width().Cells[1].Value.ToString()==oldWidth.ToString(),"Draft or cached field caption lost.");
+            Check(list.Items.Count==1 && list.Items[0].Selected && list.Items[0].SubItems[1].Text=="波刃剑" &&
+                list.Items[0].SubItems[2].Text=="Both","Selection, game text or source column changed.");
+            Check(new Work(new Settings(ini)).Get("Item","Chn").Rows[0]["Width"]==savedWidth.ToString(),"Changing the interface saved game data.");
+            stage="opening the English tooltip";
+            Modal(main,"Preview tooltip",f=>f is ItemTipWindow,f=>{
+                Check(f.Text.StartsWith("Item tooltip") && Find<Label>(f).Any(l=>l.Text=="Character level"),"English tooltip controls missing.");
+                Check(Find<RichTextBox>(f).Single().Text.Contains("波刃剑"),"Tooltip used the interface language instead of the BMD language.");
+            });
+            stage="choosing the BMD language and English set picker";
+            data.SelectedItem="Eng";
+            Check(tree.Nodes[0].Text=="Client and server" && list.Items[0].SubItems[1].Text=="Kris","Data language changed the interface.");
+            data.SelectedItem="Chn";tree.SelectedNode=tree.Nodes.Find("ItemSetOption",true).Single();
+            var set=list.Items.Cast<ListViewItem>().Single(x=>x.Text=="1");set.Selected=true;set.Focused=true;Application.DoEvents();
+            Check(Button(main,"Choose parts…").Visible,"Set overview did not switch to English.");
+            Modal(main,"Choose parts…",f=>f is SetPartsForm,f=>{
+                Check(Named<ListView>(f,"candidateList").Columns[1].Text=="Item" && Button(f,"Apply").Visible,"Set picker captions not localized.");
+                Check(Named<ComboBox>(f,"itemGroup").Items[1].ToString()=="0 · Swords","Set categories not localized.");
+            });
+            using(var reopened=new Studio(new Settings(ini))){
+                Check(Named<ComboBox>(reopened,"interfaceLanguage").SelectedItem.ToString()=="English" &&
+                    Find<TreeView>(reopened).Single().Nodes[0].Text=="Client and server","Reopened editor did not use its saved interface language.");
+            }
+            ui.SelectedItem="简体中文";tree.SelectedNode=tree.Nodes.Find("Item",true).Single();
+            var search=Find<TextBox>(main).Single(t=>t.GetType()==typeof(TextBox));search.Text="0/0";
+            Check(!new Settings(ini).EnglishInterface && width().Cells[0].Value.ToString()=="背包宽" &&
+                width().Cells[1].Value.ToString()==oldWidth.ToString(),"Switching back lost cached Chinese fields or draft.");
+            grid.CurrentCell=width().Cells[1];grid.BeginEdit(true);((TextBox)grid.EditingControl).Text=savedWidth.ToString();
+            grid.NotifyCurrentCellDirty(true);Button(main,"保存全部").PerformClick();Application.DoEvents();
+            stage="opening English settings with a clean workspace";
+            ui.SelectedItem="English";
+            Modal(main,"Data folders…",f=>f.Text=="Data folders and encoding",f=>Check(Button(f,"Apply").Enabled,"Settings dialog not localized."));
+            ui.SelectedItem="简体中文";
+        }
+
         static void Exercise(Studio main)
         {
             stage="choosing data roots";
@@ -226,6 +274,7 @@ namespace TitanDataStudio
             Check(check.Get("Item","Chn",true).Rows[0]["Width"]==changed.ToString(),"The server table did not persist.");
             Check(check.Get("Item","Eng").Rows[0]["Width"]==old.ToString(),"English changed without multilingual sync.");
             Snapshot(main,"main");
+            ExerciseInterfaceLanguage(main,old,changed);
 
             stage="opening and changing tooltip state";
             Modal(main,"Tooltip 预览",f=>f is ItemTipWindow,f=>{
