@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
 using System.Linq;
@@ -79,14 +80,21 @@ namespace TitanDataStudio
                 return f.ShowDialog(owner)==DialogResult.OK;
             }
         }
-        internal static bool NewId(IWin32Window owner,string kind,string selected,out int id,out bool clone,out bool tooltip)
+        internal static bool NewId(IWin32Window owner,string kind,string selected,out int id,out bool clone,out bool tooltip,ISet<int> occupiedSets=null,int? suggested=null)
         {
             id=0;clone=false;tooltip=false;
             using(var f=Window("新增"+Catalog.Names[kind],425,213))
             {
-                f.Controls.Add(new Label{Text=Catalog.ItemId(kind)?"新编号（支持 组/组内号）":"新记录编号",Top=15,Left=18,AutoSize=true});
+                string label=occupiedSets!=null?"套装方案编号（1–63）":Catalog.ItemId(kind)?"新编号（支持 组/组内号）":"新记录编号";
+                f.Controls.Add(new Label{Text=label,Top=15,Left=18,AutoSize=true});
                 var box=new TextBox{Left=18,Top=38,Width=384};f.Controls.Add(box);
-                var copy=new CheckBox{Text="从选中记录复制字段   "+selected,Checked=selected!="",Enabled=selected!="",Left=18,Top=77,AutoSize=true};
+                if(occupiedSets!=null)
+                {
+                    if(Enumerable.Range(1,63).All(occupiedSets.Contains)){MessageBox.Show(owner,"此版客户端的 63 个可用套装编号均已占用。","新增套装");return false;}
+                    if(suggested.HasValue){box.Text=suggested.Value.ToString();box.SelectAll();}
+                    else f.Controls.Add(new Label{Text="剩余编号已被其他语言或部件引用。可手动输入要补建的编号。",Left=18,Top=108,Width=385,Height=43});
+                }
+                var copy=new CheckBox{Text=(occupiedSets!=null?"复制选中方案的属性   ":"从选中记录复制字段   ")+selected,Checked=selected!="",Enabled=selected!="",Left=18,Top=77,AutoSize=true};
                 var tip=new CheckBox{Text="同时建立物品提示模板",Checked=kind=="Item",Visible=kind=="Item",Left=18,Top=106,AutoSize=true};
                 int parsed=-1;
                 var ok=new Button{Text="新增",Left=231,Top=163,Width=80};
@@ -96,6 +104,8 @@ namespace TitanDataStudio
                     else if(parts.Length==2 && Catalog.ItemId(kind) && int.TryParse(parts[0],out g) && int.TryParse(parts[1],out n) &&
                         g>=0 && g<16 && n>=0 && n<512) parsed=g*512+n;
                     else {MessageBox.Show(f,"请输入有效的非负编号。");return;}
+                    if(occupiedSets!=null && (parsed<1 || parsed>63 || occupiedSets.Contains(parsed)))
+                    {MessageBox.Show(f,"请选择 1–63 范围内尚未使用的套装编号。","新增套装");return;}
                     f.DialogResult=DialogResult.OK;
                 };
                 var cancel=new Button{Text="取消",Left=322,Top=163,Width=80,DialogResult=DialogResult.Cancel};

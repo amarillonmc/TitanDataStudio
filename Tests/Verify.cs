@@ -40,6 +40,8 @@ namespace TitanDataStudio
                 VerifyTooltip.Run(settings);
                 VerifyAdjacentFields(settings, scratch);
                 FileBatch.History = Path.Combine(scratch, "History");
+                VerifySetIdSuggestion(settings, scratch);
+                VerifySetParts(settings);
                 VerifyBulkPairing(settings);
                 VerifySkippedRow(settings);
                 VerifyMoveNumbers(settings);
@@ -184,6 +186,138 @@ namespace TitanDataStudio
                     kind + ": neighboring decoded fields changed.");
                 Console.WriteLine(kind + " #" + pick.Key + ": " + field + " edit stayed within its " + width + "-byte field.");
             }
+        }
+
+        private static void VerifySetIdSuggestion(Settings settings, string scratch)
+        {
+            string clientRoot = Path.Combine(scratch, "SetIdClient");
+            var isolated = new Settings(settings.FilePath);
+            isolated.Set("ClientRoot", clientRoot);
+            isolated.Set("ServerRoot", settings.Root("ServerRoot"));
+            foreach (string kind in new[] { "Item", "ItemSetType", "ItemSetOption" })
+                Copy(Catalog.ClientPath(settings.Root("ClientRoot"), "Chn", kind), Catalog.ClientPath(clientRoot, "Chn", kind));
+            // Both shapes of a partial translation occur in private clients.
+            foreach (var file in new[] { new { Lang = "Eng", Kind = "ItemSetOption" }, new { Lang = "Por", Kind = "Item" } })
+                Copy(Catalog.ClientPath(settings.Root("ClientRoot"), file.Lang, file.Kind), Catalog.ClientPath(clientRoot, file.Lang, file.Kind));
+
+            var work = new Work(isolated);
+            var client = work.Get("ItemSetType", "Chn");
+            var server = work.Get("ItemSetType", "Chn", true);
+            var clientOptions = work.Get("ItemSetOption", "Chn");
+            var serverOptions = work.Get("ItemSetOption", "Chn", true);
+            var english = work.Get("ItemSetOption", "Eng");
+            int[] vacant = Enumerable.Range(1, 63)
+                .Except(clientOptions.Rows.Keys).Except(serverOptions.Rows.Keys).Except(english.Rows.Keys)
+                .Where(id => !new[] { client, server }.Any(t => t.Rows.Values.Any(row =>
+                    row["SetA"] == id.ToString() || row["SetB"] == id.ToString()))).Take(4).ToArray();
+            Require(vacant.Length == 4 && SetMembership.SuggestId(work, "Chn") == vacant[0], "Initial free set ID is incorrect.");
+            int item = work.Get("Item", "Chn").Rows.Keys.Intersect(work.Get("Item", "Chn", true).Rows.Keys)
+                .First(id => !client.Rows.ContainsKey(id) && !server.Rows.ContainsKey(id));
+            client.Rows[item] = client.NewRow(item);
+            client.Rows[item]["SetA"] = vacant[0].ToString();
+            Require(SetMembership.SuggestId(work, "Chn") == vacant[1], "Suggested a set ID still referenced in client slot A.");
+            server.Rows[item] = server.NewRow(item);
+            server.Rows[item]["SetB"] = vacant[1].ToString();
+            Require(SetMembership.SuggestId(work, "Chn") == vacant[2], "Suggested a set ID still referenced in server slot B.");
+            english.Rows[vacant[2]] = english.NewRow(vacant[2]);
+            english.Rows[vacant[2]]["Name"] = "English only";
+            Require(SetMembership.SuggestId(work, "Chn") == vacant[3], "Suggested a set ID defined by a partial translation.");
+
+            var restore = new SetMembership(work, "Chn", vacant[0], true);
+            Require(restore.Parts.Single(p => p.Id == item).OriginalSelected, "Missing orphan member during manual set restoration.");
+            restore.SetSelected(item, true);
+            restore.Apply("恢复套装", "Restored set");
+            Require(clientOptions.Rows[vacant[0]]["Name"] == "恢复套装" && serverOptions.Rows[vacant[0]]["Name"] == "Restored set"
+                && client.Rows[item]["SetA"] == vacant[0].ToString() && server.Rows[item]["SetA"] == vacant[0].ToString()
+                && server.Rows[item]["SetB"] == vacant[1].ToString(), "Restoring a scheme by ID damaged the original memberships.");
+            foreach (int id in Enumerable.Range(1, 63).Except(english.Rows.Keys).ToArray())
+                english.Rows[id] = english.NewRow(id);
+            Require(!SetMembership.SuggestId(work, "Chn").HasValue, "An exhausted set ID range produced a suggestion.");
+            Console.WriteLine("Set ID suggestion, orphan restoration, partial translations and exhausted ID range passed.");
+        }
+
+        private static void VerifySetParts(Settings settings)
+        {
+            var work=new Work(settings);
+            var client=work.Get("ItemSetType","Chn");
+            var server=work.Get("ItemSetType","Chn",true);
+            var options=work.Get("ItemSetOption","Chn");
+            var serverOptions=work.Get("ItemSetOption","Chn",true);
+            int set=Enumerable.Range(1,63).First(i=>!options.Rows.ContainsKey(i) && !serverOptions.Rows.ContainsKey(i)
+                && !new[]{client,server}.Any(t=>t.Rows.Values.Any(r=>r["SetA"]==i.ToString() || r["SetB"]==i.ToString())));
+            var items=work.Get("Item","Chn").Rows.Keys.Intersect(work.Get("Item","Chn",true).Rows.Keys)
+                .Where(i=>!client.Rows.ContainsKey(i) && !server.Rows.ContainsKey(i)).Take(4).ToArray();
+            Require(items.Length==4,"Need four unassigned item definitions for set membership.");
+            int bare=items[0], shared=items[1], opposite=items[2], full=items[3];
+            // Write deliberate asymmetries to the private test copies before loading the draft.
+            foreach(var t in new[]{client,server})
+            {
+                bool c=t==client;
+                foreach(int id in new[]{shared,opposite,full})t.Rows[id]=t.NewRow(id);
+                t.Rows[shared]["SetA"]=c?"1":"2"; t.Rows[shared]["MixA"]=c?"4":"7";
+                t.Rows[opposite][c?"SetA":"SetB"]="3";
+                t.Rows[full]["SetA"]="1";t.Rows[full]["SetB"]="2";t.Rows[full]["MixB"]="6";
+                File.WriteAllBytes(t.Path,t.Encode());
+            }
+            work.Clear();
+            var draft=new SetMembership(work,"Chn",set,true);
+            foreach(int id in new[]{opposite,full})
+            {
+                Require(!string.IsNullOrEmpty(draft.Parts.Single(p=>p.Id==id).AddProblem),"Missing slot-conflict explanation.");
+                bool rejected=false;
+                try{draft.SetSelected(id,true);}
+                catch(Exception ex) when(ex is InvalidOperationException || ex is InvalidDataException || ex is ArgumentException){rejected=true;}
+                Require(rejected && !draft.Parts.Single(p=>p.Id==id).Selected,"Occupied slot accepted.");
+            }
+            draft.SetSelected(bare,true);draft.SetSelected(shared,true);
+            Require(!work.Dirty && !work.Get("ItemSetOption","Chn").Rows.ContainsKey(set),"Draft altered the working set.");
+            bool badName=false;
+            try{draft.Apply(new string('x',120),"GS set");}
+            catch(Exception ex) when(ex is ArgumentException || ex is InvalidDataException || ex is InvalidOperationException){badName=true;}
+            Require(badName && !work.Dirty && !work.Get("ItemSetOption","Chn").Rows.ContainsKey(set)
+                && !work.Get("ItemSetType","Chn").Rows.ContainsKey(bare),"Failed creation left a partial scheme or membership.");
+            draft.Apply("测试套装","GS set",1,1);
+            Require(work.FileCount==4,"Expected two definitions and two assignment files staged.");
+            foreach(var t in new[]{work.Get("ItemSetType","Chn"),work.Get("ItemSetType","Chn",true),
+                work.Get("ItemSetOption","Chn"),work.Get("ItemSetOption","Chn",true)})
+                Require(t.Original.SequenceEqual(File.ReadAllBytes(t.Path)),"Draft wrote before Save: "+t.Path);
+            work.Save();
+            string wanted=set.ToString();
+            foreach(bool gs in new[]{false,true})
+            {
+                var map=work.Get("ItemSetType","Chn",gs);var defs=work.Get("ItemSetOption","Chn",gs);
+                Require(defs.Rows[set]["Name"]==(gs?"GS set":"测试套装") && defs.Rows[set]["Value0"]==defs.Rows[1]["Value0"],"Scheme clone or name lost.");
+                Require(map.Rows[bare]["SetA"]==wanted && map.Rows[shared]["SetB"]==wanted,"New set used incorrect A/B slots.");
+                Require(map.Rows[shared]["SetA"]==(gs?"2":"1") && map.Rows[shared]["MixA"]==(gs?"7":"4"),"Unrelated set or mix level overwritten.");
+                Require(map.Rows[opposite][gs?"SetB":"SetA"]=="3" && map.Rows[full]["MixB"]=="6","Rejected selection modified another row.");
+            }
+            // Keep a unilateral B membership and different unrelated A links on the two sides.
+            client=work.Get("ItemSetType","Chn");server=work.Get("ItemSetType","Chn",true);
+            client.Rows[shared]["MixB"]="5";server.Rows[shared]["SetB"]="0";
+            foreach(var t in new[]{client,server})File.WriteAllBytes(t.Path,t.Encode());
+            work.Clear();
+            draft=new SetMembership(work,"Chn",set);
+            Require(draft.Parts.Single(p=>p.Id==shared).Selected,"Client-only member missing from existing set.");
+            draft.Apply("测试套装","GS set");
+            Require(!work.Dirty && work.Get("ItemSetType","Chn",true).Rows[shared]["SetB"]=="0","Opening/accepting a set repaired an unselected difference.");
+            draft.SetSelected(shared,true);draft.Apply("测试套装","GS set");
+            work.Save();
+            server=work.Get("ItemSetType","Chn",true);
+            Require(server.Rows[shared]["SetB"]==wanted && server.Rows[shared]["MixB"]=="5"
+                && server.Rows[shared]["SetA"]=="2" && server.Rows[shared]["MixA"]=="7","Repairing a client-only link lost slot or mix information.");
+            draft=new SetMembership(work,"Chn",set);
+            draft.SetSelected(bare,false);draft.Reset(bare);
+            Require(draft.Parts.Single(p=>p.Id==bare).Selected && !work.Dirty,"Reset altered the working set.");
+            draft.SetSelected(bare,false); draft.SetSelected(shared,false);
+            draft.Apply("测试套装","GS set");work.Save();
+            foreach(bool gs in new[]{false,true})
+            {
+                var rows=work.Get("ItemSetType","Chn",gs).Rows;
+                Require(!rows.ContainsKey(bare),"Removing the final link left a live assignment row.");
+                Require(rows[shared]["SetB"]=="0" && rows[shared]["MixB"]=="0" && rows[shared]["SetA"]==(gs?"2":"1")
+                    && rows[shared]["MixA"]==(gs?"7":"4"),"Removing a shared item damaged the other membership.");
+            }
+            Console.WriteLine("Set #"+set+": draft cancellation/reset, blocked slots, atomic creation, clone, dual save and final-member removal passed.");
         }
 
         private static void VerifyBulkPairing(Settings settings)

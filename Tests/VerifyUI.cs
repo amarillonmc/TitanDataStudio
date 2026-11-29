@@ -111,9 +111,22 @@ namespace TitanDataStudio
             foreach(string lang in new[]{"Chn","Eng"})
             foreach(string table in new[]{"Item","ItemTooltip","ItemLevelTooltip","ItemTooltipText","ItemSetType","ItemSetOption","ItemAddOption","Text"})
                 Copy(Catalog.ClientPath(liveClient,lang,table),Catalog.ClientPath(client,lang,table));
-            Copy(ServerTables.Resolve("Item",liveServer),ServerTables.Resolve("Item",server));
-            foreach(string asset in new[]{"Data/Item/Sword01.bmd","Data/Item/sword02.OZJ"})
-                Copy(Path.Combine(liveClient,asset),Path.Combine(client,asset));
+            foreach(string kind in new[]{"Item","ItemSetType","ItemSetOption"})
+                Copy(ServerTables.Resolve(kind,liveServer),ServerTables.Resolve(kind,server));
+            var assignments=Catalog.Load("ItemSetType",Catalog.ClientPath(client,"Chn","ItemSetType"),System.Text.Encoding.Default);
+            var existing=assignments.Rows.Where(p=>p.Value["SetA"]=="1" || p.Value["SetB"]=="1").Select(p=>p.Key);
+            string root=liveClient.TrimEnd(Path.DirectorySeparatorChar,Path.AltDirectorySeparatorChar)+Path.DirectorySeparatorChar;
+            foreach(int itemId in Enumerable.Range(0,14).Union(existing))
+            {
+                string model=AssetTools.ItemModelPath(liveClient,itemId);
+                if(!File.Exists(model))continue;
+                Copy(model,Path.Combine(client,model.Substring(root.Length)));
+                foreach(var texture in AssetModel.Load(model).Meshes.Select(m=>m.Texture).Distinct())
+                {
+                    string path=AssetImages.TexturePath(Path.GetDirectoryName(model),texture,liveClient);
+                    if(path!=null)Copy(path,Path.Combine(client,path.Substring(root.Length)));
+                }
+            }
         }
 
         static IEnumerable<T> Find<T>(Control control) where T:Control
@@ -127,8 +140,18 @@ namespace TitanDataStudio
 
         static Button Button(Control form,string caption)
         {return Find<Button>(form).Single(b=>b.Text==caption);}
+        static T Named<T>(Control form,string name) where T:Control
+        {return Find<T>(form).Single(c=>c.Name==name);}
         static void Check(bool value,string message)
         { if(!value)throw new Exception(message); }
+
+        static void WaitFor(Func<bool> ready,string message)
+        {
+            var elapsed=System.Diagnostics.Stopwatch.StartNew();
+            while(!ready() && elapsed.ElapsedMilliseconds<5000)
+            { Application.DoEvents();System.Threading.Thread.Sleep(10); }
+            Check(ready(),message);
+        }
 
         static void Snapshot(Form form,string name)
         {
@@ -220,7 +243,123 @@ namespace TitanDataStudio
                 Check(Find<Label>(f).Any(l=>l.Text.Contains("Sword01.bmd")),"The model was not bound to Sword01.");
                 Snapshot(f,"model");
             });
+            ExerciseSets(main);
             Console.WriteLine("WinForms startup, directory configuration, language switching, shared-cell edit, dual save/reload, Tooltip and item model dialogs passed.");
+        }
+
+        static void NewSet(Studio main,int id,Action<Form> pick)
+        {
+            // The normal toolbar entry opens the ID dialog and then the parts dialog.
+            using(var first=new Timer{Interval=45})
+            {
+                first.Tick+=(s,e)=>{
+                    var dialog=Application.OpenForms.Cast<Form>().FirstOrDefault(f=>f.Text=="新增套装方案" && !(f is SetPartsForm));
+                    if(dialog==null)return;
+                    first.Stop();
+                    Find<TextBox>(dialog).Single().Text=id.ToString();
+                    Button(dialog,"新增").PerformClick();
+                };
+                first.Start();
+                Modal(main,"新增…",f=>f is SetPartsForm,pick);
+            }
+        }
+
+        static void SelectPart(Form form,string listName,string item)
+        {
+            var list=Named<ListView>(form,listName);
+            list.Focus();
+            foreach(ListViewItem old in list.SelectedItems.Cast<ListViewItem>().ToArray())old.Selected=false;
+            var chosen=list.Items.Cast<ListViewItem>().Single(p=>p.Text==item);
+            chosen.Selected=true;chosen.Focused=true;chosen.EnsureVisible();
+            Application.DoEvents();
+        }
+
+        static void ExerciseSets(Studio main)
+        {
+            var files=new Work(new Settings(ini));
+            var clientSets=files.Get("ItemSetOption","Chn");var serverSets=files.Get("ItemSetOption","Chn",true);
+            var clientParts=files.Get("ItemSetType","Chn");var serverParts=files.Get("ItemSetType","Chn",true);
+            int id=Enumerable.Range(1,63).First(i=>!clientSets.Rows.ContainsKey(i) && !serverSets.Rows.ContainsKey(i)
+                && !new[]{clientParts,serverParts}.Any(t=>t.Rows.Values.Any(r=>r["SetA"]==i.ToString() || r["SetB"]==i.ToString())));
+            var tree=Find<TreeView>(main).Single();tree.SelectedNode=tree.Nodes.Find("ItemSetOption",true).Single();
+            var list=Find<ListView>(main).Single();
+            stage="opening a real non-first member from its thumbnail";
+            var original=list.Items.Cast<ListViewItem>().Single(p=>p.Text=="1");
+            original.Selected=true;original.Focused=true;original.EnsureVisible();
+            Application.DoEvents();
+            var tiles=Find<Button>(main).Where(b=>b.Visible && b.Tag is int).ToArray();
+            var armor=tiles.Single(b=>b.Text.Contains("8/5") && (int)b.Tag==8*512+5);
+            Check(armor!=tiles.First() && tiles.Length>1,"Known armor missing or incorrectly ordered in the set overview.");
+            WaitFor(()=>tiles.Where(b=>File.Exists(AssetTools.ItemModelPath(client,(int)b.Tag))).All(b=>b.Image!=null),
+                "The original set's item thumbnails did not finish rendering.");
+            Check(armor.Image!=null,"The armor thumbnail is empty.");
+            var choose=Button(main,"选择部件…");
+            Check(main.RectangleToScreen(main.ClientRectangle).Contains(choose.RectangleToScreen(choose.ClientRectangle)),
+                "The choose-parts button is outside the visible main window.");
+            Snapshot(main,"set-overview");
+            Modal(main,armor.Text,f=>f is SetPartsForm,f=>{
+                var members=Named<ListView>(f,"memberList");
+                var selected=members.SelectedItems.Cast<ListViewItem>().Single();
+                Check(selected.Text=="8/5" && selected.Index>0,"Clicking the armor thumbnail did not select its member row.");
+                string model=Path.GetFileName(AssetTools.ItemModelPath(client,(int)armor.Tag));
+                WaitFor(()=>Named<PictureBox>(f,"partPreview").Image!=null && Find<Label>(f).Any(l=>l.Text.Contains(model)),
+                    "Selected armor model did not finish rendering.");
+                var candidates=Named<ListView>(f,"candidateList");
+                var visible=candidates.Items.Cast<ListViewItem>().Take(8).Concat(members.Items.Cast<ListViewItem>())
+                    .Where(p=>File.Exists(AssetTools.ItemModelPath(client,((SetPart)p.Tag).Id))).ToArray();
+                WaitFor(()=>selected.ImageIndex>=0 && visible.All(p=>p.ImageIndex>=0),
+                    "The part selector did not render the visible catalog and member thumbnails.");
+                Snapshot(f,"set-editor");
+                var scrolled=candidates.Items[12];scrolled.EnsureVisible();
+                WaitFor(()=>scrolled.ImageIndex>=0,"Scrolling the catalog did not render the newly visible sword.");
+                Named<Button>(f,"cancelParts").PerformClick();
+            });
+            stage="cancelling set creation from the ID prompt";
+            Modal(main,"新增…",f=>f.Text=="新增套装方案",f=>Button(f,"取消").PerformClick());
+            Check(!main.Text.EndsWith("*") && !list.Items.Cast<ListViewItem>().Any(p=>p.Text==id.ToString()),"Cancelled ID prompt created a set.");
+            stage="cancelling set creation from the parts picker";
+            NewSet(main,id,f=>{
+                Named<TextBox>(f,"itemSearch").Text="波刃剑";
+                SelectPart(f,"candidateList","0/0");Named<Button>(f,"addPart").PerformClick();
+                Check(Named<ListView>(f,"memberList").Items.Cast<ListViewItem>().Any(p=>p.Text=="0/0"),"Addition missing from draft.");
+                Named<Button>(f,"cancelParts").PerformClick();
+            });
+            Check(!main.Text.EndsWith("*") && !list.Items.Cast<ListViewItem>().Any(p=>p.Text==id.ToString()),"Cancelled creation leaked into the workspace.");
+
+            stage="creating and saving a set with a selected item";
+            NewSet(main,id,f=>{
+                Named<TextBox>(f,"clientSetName").Text="界面套装";
+                Named<TextBox>(f,"serverSetName").Text="UI set";
+                Named<ComboBox>(f,"itemGroup").SelectedIndex=1;
+                Named<TextBox>(f,"itemSearch").Text="0/0";
+                SelectPart(f,"candidateList","0/0");Named<Button>(f,"addPart").PerformClick();
+                SelectPart(f,"memberList","0/0");
+                var canvas=Named<PictureBox>(f,"partPreview");
+                WaitFor(()=>canvas.Image!=null && Find<Label>(f).Any(l=>l.Text.Contains("Sword01.bmd")),"The picker did not render the selected item's model.");
+                Snapshot(f,"set-parts");
+                Named<Button>(f,"applyParts").PerformClick();
+            });
+            Check(main.Text.EndsWith("*"),"The new scheme and members were not staged.");
+            Check(new[]{clientSets,serverSets,clientParts,serverParts}.All(t=>t.Original.SequenceEqual(File.ReadAllBytes(t.Path))),"The modal saved files early.");
+            Button(main,"保存全部").PerformClick();files.Clear();
+            foreach(bool gs in new[]{false,true})
+            {
+                Check(files.Get("ItemSetOption","Chn",gs).Rows[id]["Name"]==(gs?"UI set":"界面套装"),"Set name did not persist.");
+                Check(files.Get("ItemSetType","Chn",gs).Rows[0]["SetA"]==id.ToString(),"Chosen part did not persist.");
+            }
+            stage="cancelling and applying changes to an existing set's parts";
+            foreach(bool cancel in new[]{true,false})
+            {
+                Modal(main,"选择部件…",f=>f is SetPartsForm,f=>{
+                    SelectPart(f,"memberList","0/0");Named<Button>(f,"removePart").PerformClick();
+                    Named<Button>(f,cancel?"cancelParts":"applyParts").PerformClick();
+                });
+                Check(main.Text.EndsWith("*")==!cancel,"Editing an existing set produced an incorrect dirty state.");
+            }
+            Button(main,"保存全部").PerformClick();files.Clear();
+            foreach(bool gs in new[]{false,true})
+                Check(!files.Get("ItemSetType","Chn",gs).Rows.ContainsKey(0),"Last membership survived removal.");
+            Console.WriteLine("WinForms set creation, search, member selection, edit, cancellation and paired save/reload passed.");
         }
     }
 }

@@ -21,6 +21,8 @@ namespace TitanDataStudio
         readonly ToolStripStatusLabel status=new ToolStripStatusLabel();
         readonly Label heading=new Label(),record=new Label();
         readonly ToolTip hints=new ToolTip();
+        readonly SetPartsStrip setStrip;
+        readonly RowStyle setStripHeight=new RowStyle(SizeType.Absolute,0);
         readonly Button save,add,toServer,toClient,langs,preview,model,layout;
         TableDoc client,server;
         string kind="Item", lang="",loadError="";
@@ -33,6 +35,7 @@ namespace TitanDataStudio
             Font=new Font("Microsoft YaHei UI",9F);ClientSize=new Size(1240,750);MinimumSize=new Size(940,590);
             AutoScaleMode=AutoScaleMode.Dpi;StartPosition=FormStartPosition.CenterScreen;KeyPreview=true;
             var outer=new TableLayoutPanel{Dock=DockStyle.Fill,RowCount=4,ColumnCount=1,Margin=Padding.Empty,Padding=Padding.Empty};
+            outer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
             outer.RowStyles.Add(new RowStyle(SizeType.Absolute,53));outer.RowStyles.Add(new RowStyle(SizeType.Absolute,44));
             outer.RowStyles.Add(new RowStyle(SizeType.Percent,100));outer.RowStyles.Add(new RowStyle(SizeType.Absolute,29));Controls.Add(outer);
             var top=new Panel{Dock=DockStyle.Fill,BackColor=Color.FromArgb(31,49,69),Margin=Padding.Empty};
@@ -56,6 +59,7 @@ namespace TitanDataStudio
             }
             tree.ExpandAll();main.Panel1.Padding=new Padding(6,8,3,4);main.Panel1.Controls.Add(tree);
             var body=new TableLayoutPanel{Dock=DockStyle.Fill,RowCount=3,ColumnCount=1,Padding=new Padding(2)};
+            body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
             body.RowStyles.Add(new RowStyle(SizeType.Absolute,38));body.RowStyles.Add(new RowStyle(SizeType.Absolute,43));
             body.RowStyles.Add(new RowStyle(SizeType.Percent,100));main.Panel2.Controls.Add(body);
             var header=Bar();body.Controls.Add(header,0,0);
@@ -77,10 +81,14 @@ namespace TitanDataStudio
             list.Dock=DockStyle.Fill;list.View=View.Details;list.FullRowSelect=true;list.HideSelection=false;list.MultiSelect=false;
             list.Columns.Add("编号",103);list.Columns.Add("名称 / 内容",197);list.Columns.Add("来源",66);
             inner.Panel1.Controls.Add(list);
-            var detail=new TableLayoutPanel{Dock=DockStyle.Fill,RowCount=2,ColumnCount=1};
-            detail.RowStyles.Add(new RowStyle(SizeType.Absolute,31));detail.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+            var detail=new TableLayoutPanel{Dock=DockStyle.Fill,RowCount=3,ColumnCount=1};
+            detail.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+            detail.RowStyles.Add(new RowStyle(SizeType.Absolute,31));detail.RowStyles.Add(setStripHeight);
+            detail.RowStyles.Add(new RowStyle(SizeType.Percent,100));
             inner.Panel2.Controls.Add(detail);record.AutoEllipsis=true;record.Dock=DockStyle.Fill;record.TextAlign=ContentAlignment.MiddleLeft;
             detail.Controls.Add(record,0,0);
+            setStrip=new SetPartsStrip(EditSetParts){Dock=DockStyle.Fill,Visible=false};
+            detail.Controls.Add(setStrip,0,1);
             grid.Dock=DockStyle.Fill;grid.BackgroundColor=Color.White;grid.BorderStyle=BorderStyle.FixedSingle;
             grid.AllowUserToAddRows=false;grid.AllowUserToDeleteRows=false;grid.RowHeadersVisible=false;grid.MultiSelect=false;
             grid.AutoSizeColumnsMode=DataGridViewAutoSizeColumnsMode.Fill;grid.AutoSizeRowsMode=DataGridViewAutoSizeRowsMode.AllCellsExceptHeaders;
@@ -88,7 +96,7 @@ namespace TitanDataStudio
             grid.Columns.Add("field","字段");grid.Columns.Add("client","客户端");grid.Columns.Add("server","服务端");
             grid.Columns[0].ReadOnly=true;grid.Columns[0].FillWeight=88;grid.Columns[0].DefaultCellStyle.BackColor=Color.FromArgb(245,248,251);
             foreach(DataGridViewColumn c in grid.Columns)c.SortMode=DataGridViewColumnSortMode.NotSortable;
-            detail.Controls.Add(grid,0,1);
+            detail.Controls.Add(grid,0,2);
             var footer=new StatusStrip{Dock=DockStyle.Fill,SizingGrip=false};
             status.Spring=true;status.TextAlign=ContentAlignment.MiddleLeft;footer.Items.Add(status);outer.Controls.Add(footer,0,3);
 
@@ -96,6 +104,7 @@ namespace TitanDataStudio
             language.SelectedIndexChanged+=(s,e)=>{if(!binding && language.SelectedItem!=null) Run(()=>{EndEdit();int? current=active==null?null:(int?)active.Id;lang=(string)language.SelectedItem;LoadTable(current);});};
             search.TextChanged+=(s,e)=>{if(!binding) Filter();};
             list.SelectedIndexChanged+=(s,e)=>{if(!binding && list.SelectedItems.Count>0) {EndEdit();ShowEntry((Entry)list.SelectedItems[0].Tag);}};
+            list.DoubleClick+=(s,e)=>{if(kind=="ItemSetOption" && setStrip.CanEdit)EditSetParts(null);};
             grid.CellEndEdit+=(s,e)=>ApplyCell(e.RowIndex,e.ColumnIndex);
             grid.CellDoubleClick+=(s,e)=>{
                 if(e.ColumnIndex!=0 || e.RowIndex<0 || active==null || !active.Client.HasValue ||
@@ -229,7 +238,33 @@ namespace TitanDataStudio
                     if(!ac) row.Cells[1].Style.BackColor=Color.Gainsboro;
                     if(!bc) row.Cells[2].Style.BackColor=Color.Gainsboro;
                 }
-            }finally{binding=false;Buttons();}
+            }finally{binding=false;ShowSetParts(entry);Buttons();}
+        }
+        void ShowSetParts(Entry entry)
+        {
+            bool show=kind=="ItemSetOption" && entry!=null;
+            setStripHeight.Height=show?setStrip.StripHeight:0;
+            setStrip.Visible=show;
+            if(!show){setStrip.Clear();return;}
+            if(entry.Id<1 || entry.Id>63)
+            {
+                setStrip.ShowMessage("本版客户端的部件归属支持套装编号 1–63。");return;
+            }
+            if(server==null || !entry.Client.HasValue || !entry.Server.HasValue)
+            {
+                setStrip.ShowMessage(server==null?"请先连接服务端数据目录。":
+                    "请先用「"+(entry.Client.HasValue?"客户 → 服务":"服务 → 客户")+"」补齐另一端的套装方案。");
+                return;
+            }
+            try {setStrip.ShowSet(work,lang,entry.Id);}
+            catch(Exception ex) when(ex is IOException || ex is InvalidDataException || ex is UnauthorizedAccessException || ex is ArgumentException)
+            {setStrip.ShowMessage(ex.Message);}
+        }
+        void EditSetParts(int? itemId)
+        {
+            if(active==null || kind!="ItemSetOption" || !setStrip.CanEdit)return;
+            int id=active.Id;
+            Run(()=>{EndEdit();if(SetPartsForm.Edit(this,work,lang,id,itemId))LoadTable(id);});
         }
         void ApplyCell(int rowIndex,int col)
         {
@@ -294,8 +329,15 @@ namespace TitanDataStudio
         void Add()
         {
             int id;bool clone,tips;
-            if(!Dialogs.NewId(this,kind,active==null?"":Catalog.IdText(kind,active.Id),out id,out clone,out tips))return;
-            work.Add(kind,lang,id,clone?active.Client:null,clone?active.Server:null,tips);
+            var occupied=kind=="ItemSetOption"?new HashSet<int>(client.Rows.Keys.Concat(server.Rows.Keys)):null;
+            int? suggested=occupied==null?null:SetMembership.SuggestId(work,lang);
+            if(!Dialogs.NewId(this,kind,active==null?"":Catalog.IdText(kind,active.Id),out id,out clone,out tips,occupied,suggested))return;
+            int? clientTemplate=clone?active.Client:null,serverTemplate=clone?active.Server:null;
+            if(kind=="ItemSetOption")
+            {
+                if(!SetPartsForm.Create(this,work,lang,id,clientTemplate,serverTemplate))return;
+            }
+            else work.Add(kind,lang,id,clientTemplate,serverTemplate,tips);
             binding=true;search.Clear();binding=false;LoadTable(id);
         }
         void Sync(int direction)

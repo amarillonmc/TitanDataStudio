@@ -17,7 +17,7 @@ $reference = Join-Path ${env:ProgramFiles(x86)} 'Reference Assemblies\Microsoft\
 $libraries = foreach ($assembly in 'mscorlib','System','System.Core','System.Xml','System.Drawing','System.Windows.Forms') {
     '/reference:' + (Join-Path $reference ($assembly + '.dll'))
 }
-$sources = foreach ($file in 'Core','Tables','TablesSchema','TablesNames','LocalText','ServerTables','ServerSchema','AddOptionClient','Work','FileBatch','TooltipForm') {
+$sources = foreach ($file in 'Core','Tables','TablesSchema','TablesNames','LocalText','ServerTables','ServerSchema','AddOptionClient','Work','SetMembership','FileBatch','TooltipForm') {
     Join-Path $repo ($file + '.cs')
 }
 $sources += Join-Path $PSScriptRoot 'VerifyTooltip.cs'

@@ -109,6 +109,23 @@ namespace TitanDataStudio
             if(dest!=null) dirty.Add(dest);
         }
 
+        internal static Dictionary<string,string> DraftNewRow(TableDoc doc,int id,int? template)
+        {
+            if(doc.Rows.ContainsKey(id))throw new InvalidDataException("编号已存在："+doc.Path+" #"+id);
+            var row=doc.NewRow(id);
+            if(template.HasValue)
+                foreach(var field in doc.Rows[template.Value])
+                    if(row.ContainsKey(field.Key))row[field.Key]=field.Value;
+            return row;
+        }
+
+        internal static void CopySharedNumbers(TableDoc source,Dictionary<string,string> from,Dictionary<string,string> to)
+        {
+            foreach(var field in source.Fields.Where(f=>!f.IsText))
+                if(from.ContainsKey(field.Key) && to.ContainsKey(field.Key) && EnabledField(from,field.Key))
+                    to[field.Key]=from[field.Key];
+        }
+
         internal void Add(string kind,string lang,int id,int? clientTemplate,int? serverTemplate,bool copyTooltip)
         {
             var client=Get(kind,lang);
@@ -116,12 +133,7 @@ namespace TitanDataStudio
             var staged=new List<Tuple<TableDoc,Dictionary<string,string>>>();
             Action<TableDoc,int?> add=(doc,template)=>{
                 if(doc==null) return;
-                if(doc.Rows.ContainsKey(id)) throw new InvalidDataException("编号已存在："+doc.Path+" #"+id);
-                var r=doc.NewRow(id);
-                if(template.HasValue)
-                    foreach(var f in doc.Rows[template.Value])
-                        if(r.ContainsKey(f.Key)) r[f.Key]=f.Value;
-                staged.Add(Tuple.Create(doc,r));
+                staged.Add(Tuple.Create(doc,DraftNewRow(doc,id,template)));
             };
             add(client,clientTemplate);add(server,serverTemplate);
             if(server!=null)
@@ -129,9 +141,7 @@ namespace TitanDataStudio
                 bool serverSource=!clientTemplate.HasValue && serverTemplate.HasValue;
                 var primary=serverSource?staged[1]:staged[0];
                 var secondary=serverSource?staged[0]:staged[1];
-                foreach(var f in primary.Item1.Fields.Where(f=>!f.IsText))
-                    if(primary.Item2.ContainsKey(f.Key) && secondary.Item2.ContainsKey(f.Key) && EnabledField(primary.Item2,f.Key))
-                        secondary.Item2[f.Key]=primary.Item2[f.Key];
+                CopySharedNumbers(primary.Item1,primary.Item2,secondary.Item2);
             }
             if(copyTooltip && kind=="Item")
             {
@@ -255,7 +265,14 @@ namespace TitanDataStudio
                     }
                 }
             }
-            // Stage every destination as a unit; an exception must leave earlier locales untouched.
+            StageRows(staged,pair);
+        }
+
+        // A null row removes a record. Validate every affected representation before
+        // exposing any change to callers and keep previous unsaved row objects on failure.
+        internal void StageRows(List<Tuple<TableDoc,int,Dictionary<string,string>>> staged,params TableDoc[] guards)
+        {
+            if(staged.Count==0)return;
             var prior=new List<Tuple<TableDoc,int,Dictionary<string,string>>>();
             try
             {
@@ -264,7 +281,8 @@ namespace TitanDataStudio
                     Dictionary<string,string> old;
                     change.Item1.Rows.TryGetValue(change.Item2,out old);
                     prior.Add(Tuple.Create(change.Item1,change.Item2,old));
-                    change.Item1.Rows[change.Item2]=change.Item3;
+                    if(change.Item3==null)change.Item1.Rows.Remove(change.Item2);
+                    else change.Item1.Rows[change.Item2]=change.Item3;
                 }
                 foreach(var doc in staged.Select(c=>c.Item1).Distinct()) doc.Encode();
             }
@@ -275,7 +293,7 @@ namespace TitanDataStudio
                 throw;
             }
             foreach(var doc in staged.Select(c=>c.Item1)) dirty.Add(doc);
-            if(staged.Count>0 && pair!=null) dirty.Add(pair);
+            foreach(var doc in guards)if(doc!=null)dirty.Add(doc);
         }
         internal void Save()
         {
