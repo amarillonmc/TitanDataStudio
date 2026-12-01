@@ -226,6 +226,20 @@ namespace TitanDataStudio
             return result;
         }
 
+        // The equipment exporter reuses the client's named, numbered skeleton and rest transforms.
+        internal string RestBone(int index, out int parent, out Vector3 position, out Vector3 rotation)
+        {
+            var bone = bones[index];
+            parent = bone.Parent;
+            position = rotation = Vector3.Zero;
+            if (bone.Dummy) return null;
+            if (Frames.Length == 0 || Frames[0] == 0)
+                throw new InvalidDataException(UiText.T("装备模板没有可用的参考姿势。", "A reference equipment model needs a rest pose."));
+            position = VectorAt(bone.Track);
+            rotation = VectorAt(bone.Track + Frames[0] * 12);
+            return new Reader { Bytes = data, Pos = bone.Track - 34 }.String32();
+        }
+
         private Vector3 VectorAt(int at)
         {
             return new Vector3(BitConverter.ToSingle(data, at), BitConverter.ToSingle(data, at+4), BitConverter.ToSingle(data, at+8));

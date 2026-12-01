@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Windows.Forms;
 
 namespace TitanDataStudio
@@ -10,13 +12,44 @@ namespace TitanDataStudio
     static class Program
     {
         [STAThread]
-        static void Main(string[] args)
+        static int Main(string[] args)
         {
+            if (args.Length != 0 && args[0] == "--convert-mmd") return ConvertMmd(args);
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             var path=args.Length==2 && args[0]=="--config"?args[1]:Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"TitanDataStudio.ini");
             try {var cfg=new Settings(path);UiText.English=cfg.EnglishInterface;FileBatch.Recover(); Application.Run(new Studio(cfg));}
-            catch(Exception e) {MessageBox.Show(e.Message,"Titan Data Studio",MessageBoxButtons.OK,MessageBoxIcon.Error);}
+            catch(Exception e) {MessageBox.Show(e.Message,"Titan Data Studio",MessageBoxButtons.OK,MessageBoxIcon.Error);return 1;}
+            return 0;
+        }
+
+        private static int ConvertMmd(string[] args)
+        {
+            // A WinExe can receive redirected streams without an attached Windows console.
+            // Use UTF-8 explicitly so Japanese source names and Chinese paths survive piping.
+            var utf8 = new UTF8Encoding(false);
+            Console.SetOut(new StreamWriter(Console.OpenStandardOutput(),utf8) {AutoFlush=true});
+            Console.SetError(new StreamWriter(Console.OpenStandardError(),utf8) {AutoFlush=true});
+            try
+            {
+                var config = new Settings(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"TitanDataStudio.ini"));
+                UiText.English = config.EnglishInterface;
+                MmdPurpose mode;
+                if (args.Length < 5 || args.Length > 7 || !Enum.TryParse(args[1],true,out mode) ||
+                    !mode.ToString().Equals(args[1],StringComparison.OrdinalIgnoreCase) || !Enum.IsDefined(typeof(MmdPurpose),mode))
+                    throw new ArgumentException("TitanDataStudio.exe --convert-mmd npc|equipment|item <model.pmx> <output-folder> <basename> [size] [client-root]");
+                float height = MmdExport.DefaultHeight(mode);
+                if (args.Length >= 6 && !float.TryParse(args[5],NumberStyles.Float,CultureInfo.InvariantCulture,out height))
+                    throw new ArgumentException(UiText.T("尺寸必须是数值，例如 140 或 32.5。","Size must be a number, such as 140 or 32.5."));
+                var plan = MmdExport.Prepare(args[2],args[3],args[4],mode,height,args.Length == 7 ? args[6] : config.Root("ClientRoot"));
+                var conflict = plan.Changes.FirstOrDefault(c => c.Before != null);
+                if (conflict != null) throw new IOException(UiText.T("输出文件已存在且内容不同，请选择其他目录或使用图形界面确认替换：",
+                    "A different output file already exists. Choose another folder or confirm replacement in Studio: ") + conflict.Path);
+                plan.Write();
+                foreach (string model in plan.Models) Console.Out.WriteLine(model);
+                return 0;
+            }
+            catch (Exception ex) { Console.Error.WriteLine(ex.Message); return 1; }
         }
     }
 

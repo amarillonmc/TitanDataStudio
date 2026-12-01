@@ -61,7 +61,7 @@ CodePage.Server=936
 | 镶嵌、和谐与精炼译名 | SocketItem、JewelOfHarmonyOption、JewelOfHarmonySmelt 的名称，以及 PentagramJewelOptionValue 的元素说明 | 客户端翻译 |
 | 状态、帮助、滚动提示 | BuffEffect、HelpData、Slide | 客户端语言资源 |
 
-当前运行版 MAIN 的 SHA-256 为 `1255975415B50F0FB082C7094AF128E210825A191DD85A93BE0BC923B0A09FBE`。工程依据该版加载行为、四套实包和本工作区 GameServer 加载器。物品提示按记录里的 ID 建索引，新模板追加到有效记录末尾。带校验的文件按各自的种子与校验范围重算。服务端写入保留注释、分段、换行与未编辑字段。四条特殊技能的服务端计数超过客户端字节宽度，以独立字段呈现。
+数据表格式对照的 MAIN 的 SHA-256 为 `1255975415B50F0FB082C7094AF128E210825A191DD85A93BE0BC923B0A09FBE`。工程依据该版加载行为、四套实包和本工作区 GameServer 加载器。物品提示按记录里的 ID 建索引，新模板追加到有效记录末尾。带校验的文件按各自的种子与校验范围重算。服务端写入保留注释、分段、换行与未编辑字段。四条特殊技能的服务端计数超过客户端字节宽度，以独立字段呈现。
 
 格式核对参考 `../1.04D-客户端物品显示.md` 与 `PriorClientServer/serverz.7z → Exceed.7z → Exceed/Fusion`。Fusion 用于对照文件布局。以实际数据复核了其中的版本差异，例如大师技能提示最后还有独立的点数说明和四个前提文本槽。
 
@@ -71,6 +71,28 @@ CodePage.Server=936
 
 图片工具支持 OZJ ↔ JPEG、OZT ↔ TGA、OZB ↔ BMP，并支持 PNG 与跨格式另存。同一对格式的封装与解封保留图像载荷；重新编码为 JPEG 会有压缩损失。TGA 支持 24/32 位真彩和 RLE。
 
+### 将 MMD 模型转为 MU 资源
+
+先将模型包解压，保留 PMX 与贴图之间的相对路径。在「模型与图片…」中点「转换 MMD…」，选择 PMX 2.0 或 2.1 模型、用途、输出目录、英文文件基名和尺寸。可以先导出到空目录，再用模型窗口核对脚底位置、材质与动作。
+
+| 用途 | 转换结果 | 游戏中使用的位置 |
+| --- | --- | --- |
+| NPC / 怪物 | 一个角色 BMD 和贴图，可独立预览待机姿势 | 导入客户端 NPC 或 Monster 的注册路径。固定 NPC 还需要服务端编号与出生点 |
+| 五件装备 | 头盔、铠甲、护腿、手套、靴子五个 BMD，按当前客户端的参考装备分配面片与骨骼 | Data/Player。须为人物选择合适的已注册装备槽位，穿戴后检查关节和接缝 |
+| 单件物品 | 一个刚性 BMD 和贴图，尺寸可调 | Data/Item 中对应的物品模型槽位 |
+
+例如，转换 Mogg 的《兽娘动物园》沙猫 v2.00，可在解压目录运行以下命令。输出的 BMD 引用同目录的 MU 贴图。若文件基名或尺寸不同，可在最后两个参数调整。
+
+```powershell
+& 'D:\Github\ProjectTT\TitanDataStudio\bin\Release\TitanDataStudio.exe' --convert-mmd npc '.\Sunaneko.pmx' '.\MU' SandCat 140 | Out-Host
+```
+
+转换使用 PMX 的网格、基础 UV、骨骼和漫反射材质。角色的多骨骼权重需要简化为 MU 的单骨骼绑定。包内的 VMD 动作、表情变形、物理模拟和 MME 着色器不参与转换。沙猫原包的眉毛叠加特效属于 MME，转换后的外观以导出的基础贴图为准。
+
+本工作区的 Mu76573 已将沙猫登记为 **NPC 210**，出生点在**勇者大陆（128，124）**。模型为 `Data/NPC/SandCat.bmd`，身高 140 MU 单位。NPC 的前两个动作槽使用生成的呼吸待机，其余动作槽保持站姿。Studio 的「NPC 名称」表中可按 210 查找四套语言的名称。
+
+重新制作本地运行包时，将沙猫模型及七张贴图放入客户端的 `Data/NPC` 后，运行工作区现有的 `TTBuild/client104d/install.py` 安装器来登记模型和名称。服务端模板的 `data/Monsters/Monster.txt` 与 `MonsterSetBase.txt` 分别含有 210 的属性和出生点。
+
 ## 构建和验证
 
 在含 MSBuild 及 .NET Framework 4.8 targeting pack 的 Visual Studio Build Tools 环境下运行。常规构建使用随仓库提供的 x86 模型解码 DLL，其重建步骤和 Crypto++ 许可在 `AssetsNative`。
@@ -79,6 +101,7 @@ CodePage.Server=936
 .\Build.ps1 -Package
 .\Tests\Verify.ps1
 .\Tests\VerifyAssets.ps1 -AllModels
+.\Tests\VerifyAssets.ps1 -MmdCharacter 'D:\Models\Sunaneko.pmx'
 .\Tests\VerifyUI.ps1
 ```
 

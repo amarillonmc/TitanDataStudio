@@ -182,6 +182,16 @@ namespace TitanDataStudio
                 bool jpeg = payload.Length > 2 && payload[0] == 255 && payload[1] == 216;
                 if (from != to || (to == ".jpg" && !jpeg)) payload = Encode(bitmap,to);
             }
+            return Pack(payload,outputExtension);
+        }
+
+        internal static byte[] Convert(Bitmap bitmap, string outputExtension)
+        {
+            return Pack(Encode(bitmap,Plain(outputExtension)),outputExtension);
+        }
+
+        private static byte[] Pack(byte[] payload, string outputExtension)
+        {
             int prefix = Prefix(outputExtension);
             if (prefix == 0) return payload;
             if (payload.Length < prefix) throw new InvalidDataException(UiText.T("图片数据过短。", "The image data is too short."));

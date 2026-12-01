@@ -48,12 +48,25 @@ namespace TitanDataStudio
                             Check(status.Text.Contains(english?"Triangles:":"三角面") && status.Text.Contains(english?"Bones:":"骨骼"),"Model summary");
                             Check(controls.OfType<PictureBox>().Any(p=>p.Visible&&p.Image!=null),"Rendered model preview");
                             Check(controls.OfType<Button>().Any(b=>b.Visible&&b.Text==(english?"Import to client…":"导入到客户端…")),"Import button");
+                            Check(controls.OfType<Button>().Any(b=>b.Visible&&b.Text==(english?"Convert MMD…":"转换 MMD…")),"MMD conversion button");
                             Check(controls.OfType<ComboBox>().Single().Items.Contains(english?"Monsters":"怪物 · Monster"),"Model category captions");
                             var tabs=controls.OfType<TabControl>().Single();
                             tabs.SelectedIndex=1;Application.DoEvents();
                             Check(tabs.SelectedTab.Text==(english?"Image conversion":"图片转换"),"Image tab");
                             Check(controls.OfType<Button>().Any(b=>b.Visible&&b.Text==(english?"Open image…":"打开图片…")),"Open image button");
                             form.Close();
+                        }
+                        using(var convert=new MmdExportDialog(Path.ChangeExtension(model,".pmx"),client,MmdPurpose.Npc)){
+                            convert.Show();Application.DoEvents();
+                            var fields=Descendants(convert).ToList();
+                            var modes=fields.OfType<ComboBox>().Single();
+                            var height=fields.OfType<NumericUpDown>().Single();
+                            Check(modes.Items.Count==3 && height.Value==140 && modes.Text==(english?"NPC / monster":"NPC / 怪物"),"NPC export defaults");
+                            modes.SelectedIndex=1;
+                            Check(height.Value==180 && fields.OfType<TextBox>().Any(b=>b.Text=="Male100"),"Equipment export defaults");
+                            modes.SelectedIndex=2;
+                            Check(height.Value==30 && modes.Text==(english?"Single item":"单件物品"),"Item export defaults");
+                            convert.Close();
                         }
                         try {AssetModel.Load(invalid);throw new Exception("Invalid model unexpectedly accepted");}
                         catch(InvalidDataException e){Check(e.Message==(english?"Missing BMD model signature.":"文件没有 BMD 模型标识。"),"Localized model error");}
@@ -89,6 +102,7 @@ namespace TitanDataStudio
         static void Run(string[] args)
         {
             string client = args[0], scratch = args[1], data = Path.Combine(client,"Data");
+            VerifyMmd.Run(client,scratch,args.Length > 3 ? args[3] : null);
             if (args[2] == "1")
             {
                 int count=0, tables=0;

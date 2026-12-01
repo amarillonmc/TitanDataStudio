@@ -213,8 +213,9 @@ namespace TitanDataStudio
             };
             var mainTools = Tools();
             var browse = new Button {Text=UiText.T("打开外部 BMD…", "Open BMD…"),AutoSize=true};
+            var fromMmd = new Button {Text=UiText.T("转换 MMD…", "Convert MMD…"),AutoSize=true};
             var reset = new Button {Text=UiText.T("重置视角", "Reset view"),AutoSize=true};
-            mainTools.Controls.AddRange(new Control[]{browse,import,reset,Caption(UiText.T("强化", "Item level")),level,glow,chooseGlow,saveGlow});
+            mainTools.Controls.AddRange(new Control[]{browse,fromMmd,import,reset,Caption(UiText.T("强化", "Item level")),level,glow,chooseGlow,saveGlow});
             chooseGlow.Visible=saveGlow.Visible=itemId.HasValue;
             chooseGlow.Click+=(s,e)=>TryAction(()=>{
                 using(var chooser=new ColorDialog {FullOpen=true,Color=selectedGlow??AssetTools.GlowColor(clientRoot,itemId.Value)??Color.FromArgb(115,155,240)})
@@ -246,6 +247,26 @@ namespace TitanDataStudio
                     if (pick.ShowDialog(this)==DialogResult.OK) LoadModel(pick.FileName);
             });
             import.Click += (s,e) => TryAction(ImportModel);
+            fromMmd.Click += (s,e) => TryAction(() => {
+                using (var pick = new OpenFileDialog {Filter="MikuMikuDance PMX|*.pmx",Title=UiText.T("打开 MMD 角色或物品","Open an MMD character or item")})
+                {
+                    if (pick.ShowDialog(this) != DialogResult.OK) return;
+                    var mode = itemId.HasValue ? (itemId.Value/512 >= 7 && itemId.Value/512 <= 11 ? MmdPurpose.Equipment : MmdPurpose.Item) : MmdPurpose.Npc;
+                    using (var dialog = new MmdExportDialog(pick.FileName,clientRoot,mode))
+                    {
+                        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+                        string preview = dialog.Models[0];
+                        if (mode == MmdPurpose.Equipment && dialog.Models.Length == 5)
+                        {
+                            string part = new[]{"Helm","Armor","Pant","Glove","Boot"}[itemId.Value/512-7];
+                            preview = dialog.Models.First(p => Path.GetFileName(p).StartsWith(part,StringComparison.OrdinalIgnoreCase));
+                        }
+                        LoadModel(preview);
+                        status.Text = String.Format(UiText.T("已导出 {0} 个模型至 {1}", "Exported {0} model(s) to {1}"),
+                            dialog.Models.Length,Path.GetDirectoryName(dialog.Models[0])) + "\r\n" + status.Text;
+                    }
+                }
+            });
             reset.Click += (s,e) => {if (scene!=null) {scene.Yaw=-0.45f;scene.Tilt=0.18f;scene.Zoom=1; Draw();}};
             action.ValueChanged += (s,e) => { if (!loading && scene!=null) {scene.Action=(int)action.Value; UpdateFrame(); Draw(); }};
             frame.ValueChanged += (s,e) => { if (!loading && scene!=null) {scene.Frame=(int)frame.Value;Draw();}};
