@@ -9,7 +9,7 @@ using System.Windows.Forms;
 
 namespace TitanDataStudio
 {
-    internal static class VerifyUI
+    internal static partial class VerifyUI
     {
         // Open the test windows on a private desktop. The user's desktop stays active.
         [DllImport("user32",CharSet=CharSet.Unicode,SetLastError=true)]
@@ -57,7 +57,7 @@ namespace TitanDataStudio
                         var form=Application.OpenForms.OfType<Studio>().FirstOrDefault();
                         if(form==null || !form.Visible)return;
                         Application.Idle-=idle;
-                        try { Exercise(form);result=0;form.Close(); }
+                        try { Exercise(form);ExerciseMap(args[0],args[1],scratch,form);result=0;form.Close(); }
                         catch(Exception ex){ Console.Error.WriteLine(stage+": "+ex);Environment.Exit(1); }
                     };
                     Application.Idle+=idle;

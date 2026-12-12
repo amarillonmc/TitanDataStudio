@@ -52,6 +52,7 @@ namespace TitanDataStudio
             ButtonOn(nav,"数据目录…",()=>Configure());
             nav.Controls.Add(Caption("数据语言"));language.Name="dataLanguage";language.DropDownStyle=ComboBoxStyle.DropDownList;language.Width=88;nav.Controls.Add(language);
             ButtonOn(nav,"模型与图片…",()=>AssetTools.Open(this,cfg.Root("ClientRoot")));
+            ButtonOn(nav,"地图编辑器…",()=>{using(var editor=new MapEditor(cfg))editor.ShowDialog(this);});
             save=ButtonOn(nav,"保存全部",()=>Save());ButtonOn(nav,"重新载入",()=>Reload());
             hints.SetToolTip(save,"Ctrl+S · 保存所有待写入的客户端、服务端及语言文件");
             var main=new SplitContainer{Dock=DockStyle.Fill,SplitterWidth=5,FixedPanel=FixedPanel.Panel1,Size=new Size(1230,600),SplitterDistance=172};

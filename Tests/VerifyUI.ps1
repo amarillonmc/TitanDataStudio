@@ -1,4 +1,4 @@
-param([string]$ClientRoot,[string]$ServerRoot,[switch]$KeepScreenshots)
+param([string]$ClientRoot,[string]$ServerRoot,[switch]$KeepScreenshots,[string]$MapProject)
 $ErrorActionPreference='Stop'
 $repo=(Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $workspace=Split-Path -Parent $repo
@@ -19,7 +19,9 @@ $exe=Join-Path $folder 'VerifyUI.exe'
 $sources=(Get-ChildItem -LiteralPath $repo -Filter '*.cs' -File).FullName
 try {
     Copy-Item -LiteralPath (Join-Path $repo 'AssetsNative/TitanModelCodec.dll') -Destination $folder
-    & $compiler /nologo /noconfig /nostdlib+ /platform:x86 /langversion:7.3 /optimize+ /main:TitanDataStudio.VerifyUI "/out:$exe" $libraries $sources (Join-Path $PSScriptRoot 'VerifyUI.cs')
+    Copy-Item -LiteralPath (Join-Path $repo 'Examples') -Destination $folder -Recurse
+    if ($MapProject) { [IO.File]::WriteAllText((Join-Path $folder 'example.txt'),(Resolve-Path -LiteralPath $MapProject).Path) }
+    & $compiler /nologo /noconfig /nostdlib+ /platform:x86 /langversion:7.3 /optimize+ /main:TitanDataStudio.VerifyUI "/out:$exe" $libraries $sources (Join-Path $PSScriptRoot 'VerifyUI.cs') (Join-Path $PSScriptRoot 'VerifyMapUI.cs')
     if($LASTEXITCODE){throw "Compiler exited with $LASTEXITCODE"}
     & $exe $client $server $folder
     if($LASTEXITCODE){throw "UI verification exited with $LASTEXITCODE"}

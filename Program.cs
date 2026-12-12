@@ -15,6 +15,7 @@ namespace TitanDataStudio
         static int Main(string[] args)
         {
             if (args.Length != 0 && args[0] == "--convert-mmd") return ConvertMmd(args);
+            if (args.Length != 0 && args[0] == "--map") return MapCommands.Run(args);
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             var path=args.Length==2 && args[0]=="--config"?args[1]:Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"TitanDataStudio.ini");

@@ -14,6 +14,8 @@ if ($Package) {
     }
     # Package the source default, even when the developer has customized the working output INI.
     $files += Join-Path $PSScriptRoot 'TitanDataStudio.ini'
+    $files += Join-Path $PSScriptRoot 'Examples'
+    $files += Join-Path $PSScriptRoot 'docs\MapEditor.md'
     Compress-Archive -LiteralPath $files -DestinationPath $archive -CompressionLevel Optimal -Force
     Get-Item -LiteralPath $archive | Select-Object FullName,Length
 }

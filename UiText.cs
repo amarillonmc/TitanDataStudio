@@ -41,6 +41,7 @@ namespace TitanDataStudio
         {
             {"界面语言", "Interface language"},
             {"数据语言", "Data language"},
+            {"地图编辑器…", "Map editor…"},
             {"1.04D 附加效果表应为 8192 × 16 字节。", "The 1.04D additional effects table must contain 8,192 records of 16 bytes each."},
             {"效果一", "Effect 1"},
             {"效果一数值", "Effect 1 value"},
